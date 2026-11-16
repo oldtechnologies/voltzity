@@ -1,0 +1,10 @@
+{
+  "identifier": "default",
+  "description": "Default permissions for Voltzity Desktop",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:default",
+    "core:window:allow-start-dragging"
+  ]
+}

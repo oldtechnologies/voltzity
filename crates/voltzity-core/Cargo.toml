@@ -1,0 +1,30 @@
+[package]
+name = "voltzity-core"
+version = "0.1.0"
+edition = "2021"
+authors = ["Voltzity Team <team@voltzity.com>"]
+description = "Core engine for system telemetry, memory hibernation, storage cleaning, auto-pilot, and sync."
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+sysinfo = "0.33"
+blake3 = "1.5"
+rusqlite = { version = "0.32", features = ["bundled"] }
+tokio = { version = "1.43", features = ["full"] }
+tokio-tungstenite = "0.26"
+futures-util = "0.3"
+tracing = "0.1"
+walkdir = "2.5"
+chrono = { version = "0.4", features = ["serde"] }
+rand = "0.8"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+trash = "5.2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3.17"

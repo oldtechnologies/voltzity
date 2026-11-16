@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Voltzity Tab Unloader & Memory Optimizer",
+  "version": "1.0.0",
+  "description": "Smart Native Tab Discarding and Memory Relief Companion for Voltzity Desktop",
+  "permissions": [
+    "tabs",
+    "storage",
+    "alarms",
+    "nativeMessaging"
+  ],
+  "background": {
+    "scripts": ["dist/background.js"]
+  },
+  "action": {
+    "default_popup": "dist/index.html",
+    "default_title": "Voltzity Tab Bridge"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "bridge@voltzity.com",
+      "strict_min_version": "115.0"
+    }
+  },
+  "icons": {
+    "32": "icons/32.png",
+    "128": "icons/128.png"
+  }
+}

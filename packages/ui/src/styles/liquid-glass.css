@@ -1,0 +1,148 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --voltz-bg-primary: #f1f5f9;
+  --voltz-bg-card: #ffffff;
+  --voltz-border-glass: #e2e8f0;
+  --voltz-border-rim: rgba(0, 0, 0, 0.04);
+  --voltz-text-primary: #0f172a;
+  --voltz-text-muted: #64748b;
+  --voltz-accent: #059669;
+  --voltz-accent-glow: rgba(5, 150, 105, 0.2);
+  --voltz-surface-hover: rgba(241, 245, 249, 0.9);
+}
+
+.dark {
+  --voltz-bg-primary: #080b12;
+  --voltz-bg-card: #0e1422;
+  --voltz-border-glass: rgba(255, 255, 255, 0.08);
+  --voltz-border-rim: rgba(255, 255, 255, 0.06);
+  --voltz-text-primary: #f8fafc;
+  --voltz-text-muted: #94a3b8;
+  --voltz-accent: #D4FF00; /* Signature Electric Volt */
+  --voltz-accent-glow: rgba(212, 255, 0, 0.35);
+  --voltz-surface-hover: rgba(255, 255, 255, 0.05);
+}
+
+/* Base Body Surface & Viewport Boundary Controls */
+html,
+body {
+  overscroll-behavior: none !important;
+  overflow: hidden !important;
+  height: 100% !important;
+  width: 100% !important;
+  position: fixed !important;
+  inset: 0 !important;
+  background-color: var(--voltz-bg-primary);
+  color: var(--voltz-text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#root {
+  height: 100% !important;
+  width: 100% !important;
+  overflow: hidden !important;
+}
+
+/* Premium Liquid Glass Specular Card */
+.glass-panel {
+  background: var(--voltz-bg-card);
+  border: 1px solid var(--voltz-border-glass);
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
+}
+
+.dark .glass-panel {
+  background: #0d121f;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.06) inset, 0 16px 36px -8px rgba(0, 0, 0, 0.6);
+}
+
+/* Subtle Translucent Pill Surface */
+.glass-pill {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+
+.glass-pill:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.dark .glass-pill {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+
+.dark .glass-pill:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Segmented Control Pill Bar */
+.segmented-control {
+  background: #e2e8f0;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 3px;
+}
+
+.dark .segmented-control {
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Custom Sleek Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 9999px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* 60/120 FPS High-Performance Hardware-Accelerated Smooth Scrolling */
+.smooth-scroll,
+.smooth-scroll-container {
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+  overscroll-behavior-y: contain;
+  contain: layout paint;
+  will-change: scroll-position;
+  transform: translateZ(0);
+}
+
+/* Cross-Platform Mobile Notch & Navigation Bar Safe Area Utilities */
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top, 0px), 12px);
+}
+
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 12px);
+}
+
+.pl-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+.pr-safe {
+  padding-right: env(safe-area-inset-right, 0px);
+}

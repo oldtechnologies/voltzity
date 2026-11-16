@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  background-color: var(--voltz-bg-primary, #f1f5f9);
+  color: var(--voltz-text-primary, #0f172a);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.dark body {
+  background-color: #070a10;
+  color: #f8fafc;
+}
+
+/* Hide scrollbars cleanly on horizontal sub-navigation bars */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
