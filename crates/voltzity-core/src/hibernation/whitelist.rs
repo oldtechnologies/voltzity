@@ -131,9 +131,12 @@ impl ProcessWhitelist {
 
     /// Checks if a process is protected from suspension by system safety policies or user pins.
     ///
-    /// @param pid Operating system process ID.
-    /// @param name Executable or application name.
-    /// @return true if process is protected and must NOT be suspended, false otherwise.
+    /// # Arguments
+    /// * `pid` - Operating system process ID.
+    /// * `name` - Executable or application name.
+    ///
+    /// # Returns
+    /// `true` if the process is protected and must NOT be suspended, `false` otherwise.
     pub fn is_protected(&self, pid: u32, name: &str) -> bool {
         // PID 0 (kernel) and PID 1 (init/launchd) are always protected
         if pid <= 1 {
@@ -147,30 +150,52 @@ impl ProcessWhitelist {
             }
         }
 
-        let lower_name: String = name.to_lowercase();
-
-        // Check user pinned app names
+        // Check user pinned app names (only allocate lowercase string if pins exist)
         if let Ok(lock) = self.pinned_apps.read() {
-            if lock.iter().any(|pinned| lower_name.contains(pinned)) {
-                return true;
+            if !lock.is_empty() {
+                let lower_name = name.to_lowercase();
+                if lock.iter().any(|pinned| lower_name.contains(pinned)) {
+                    return true;
+                }
             }
         }
 
-        // Check system critical
-        if SYSTEM_CRITICAL_NAMES.iter().any(|sys| lower_name.contains(&sys.to_lowercase())) {
+        // Zero-allocation ASCII case-insensitive checks for static protection lists
+        if SYSTEM_CRITICAL_NAMES
+            .iter()
+            .any(|sys| contains_ignore_ascii_case(name, sys))
+        {
             return true;
         }
 
-        // Check developer tools
-        if DEVELOPER_PROTECTED_NAMES.iter().any(|dev| lower_name == dev.to_lowercase()) {
+        if DEVELOPER_PROTECTED_NAMES
+            .iter()
+            .any(|dev| name.eq_ignore_ascii_case(dev))
+        {
             return true;
         }
 
-        // Check communications
-        if COMMUNICATION_PROTECTED_NAMES.iter().any(|comm| lower_name.contains(&comm.to_lowercase())) {
+        if COMMUNICATION_PROTECTED_NAMES
+            .iter()
+            .any(|comm| contains_ignore_ascii_case(name, comm))
+        {
             return true;
         }
 
         false
     }
+}
+
+/// Performs an allocation-free ASCII case-insensitive substring check.
+fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if needle.len() > haystack.len() {
+        return false;
+    }
+    haystack
+        .as_bytes()
+        .windows(needle.len())
+        .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
 }

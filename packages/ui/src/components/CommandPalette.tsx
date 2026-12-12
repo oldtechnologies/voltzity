@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Zap, Layers, Trash2, Copy, Code, SunMoon, Crown, BatteryCharging } from 'lucide-react';
 import { GlassCard } from './GlassCard';
@@ -37,7 +37,14 @@ export interface CommandPaletteProps {
   onToggleTheme?: () => void;
   /** Optional callback to toggle developer demo Pro mode. */
   onToggleDemoPro?: () => void;
+  /** Whether the active user holds Pro entitlement. */
+  isPro?: boolean;
+  /** Callback triggered when a non-Pro user selects a PRO-only action. */
+  onUpgrade?: () => void;
 }
+
+/** Shared stable empty actions array to prevent memo invalidation when prop is omitted. */
+const EMPTY_ACTIONS: CommandAction[] = [];
 
 /**
  * Keyboard-first Command Palette (`Cmd+K` / `Ctrl+K`) for instant system actions.
@@ -48,14 +55,19 @@ export interface CommandPaletteProps {
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
   isOpen,
   onClose,
-  actions = [],
+  actions = EMPTY_ACTIONS,
   onToggleTheme,
   onToggleDemoPro,
+  isPro = false,
+  onUpgrade,
 }) => {
   /** Search query state */
   const [query, setQuery] = useState('');
   /** Active selected item index for keyboard navigation */
   const [selectedIndex, setSelectedIndex] = useState(0);
+  /** Ref tracking latest selectedIndex so keydown listener does not re-bind on navigation. */
+  const selectedIndexRef = React.useRef(selectedIndex);
+  selectedIndexRef.current = selectedIndex;
 
   /** Built-in default action catalogue */
   const allActions = useMemo<CommandAction[]>(() => {
@@ -153,6 +165,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     setSelectedIndex(0);
   }, [query]);
 
+  /**
+   * Executes a command action or triggers the upgrade flow for locked PRO-only actions.
+   *
+   * @param action - Selected command action.
+   * @returns void
+   */
+  const executeAction = useCallback(
+    (action: CommandAction): void => {
+      if (action.proOnly && !isPro) {
+        if (onUpgrade) onUpgrade();
+        onClose();
+        return;
+      }
+      action.onSelect();
+      onClose();
+    },
+    [isPro, onUpgrade, onClose]
+  );
+
   // Handle keyboard navigation inside palette
   useEffect(() => {
     if (!isOpen) return;
@@ -166,10 +197,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         setSelectedIndex((prev) => (prev - 1 + filteredActions.length) % Math.max(filteredActions.length, 1));
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        const selected = filteredActions[selectedIndex];
+        const selected = filteredActions[selectedIndexRef.current];
         if (selected) {
-          selected.onSelect();
-          onClose();
+          executeAction(selected);
         }
       } else if (e.key === 'Escape') {
         onClose();
@@ -178,7 +208,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, filteredActions, selectedIndex, onClose]);
+  }, [isOpen, filteredActions, executeAction, onClose]);
 
   return (
     <AnimatePresence>
@@ -230,10 +260,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     return (
                       <div
                         key={action.id}
-                        onClick={() => {
-                          action.onSelect();
-                          onClose();
-                        }}
+                        onClick={() => executeAction(action)}
                         onMouseEnter={() => setSelectedIndex(idx)}
                         className={`flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-all ${
                           isSelected
@@ -249,7 +276,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                             <div className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                               {action.title}
                               {action.proOnly && (
-                                <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-volt-400/20 text-volt-400 border border-volt-400/30">
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-volt-400/20 text-volt-400 border border-volt-400/30">
                                   PRO
                                 </span>
                               )}

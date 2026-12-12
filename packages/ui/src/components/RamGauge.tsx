@@ -1,11 +1,12 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { useTheme } from '../theme/ThemeProvider';
+import { formatBytes } from '../utils/formatters';
 
 /**
  * Health classification of system memory pressure.
  */
-export type RamPressureStatus = 'Normal' | 'Warning' | 'Critical' | string;
+export type RamPressureStatus = 'Normal' | 'Warning' | 'Critical';
 
 /**
  * Props for the RamGauge telemetry visualizer.
@@ -39,10 +40,8 @@ export interface RamGaugeProps {
   isPurging?: boolean;
 }
 
-/** Formats byte sizes into friendly GB representation. */
-const formatGb = (bytes: number): string => {
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-};
+/** Formats byte sizes using the shared safe formatter. */
+const formatGb = (bytes: number): string => formatBytes(bytes);
 
 /**
  * High-performance circular gauge presenting real-time system RAM pressure.

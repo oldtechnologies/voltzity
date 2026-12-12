@@ -193,28 +193,27 @@ export const StorageCleanerView: React.FC = () => {
     setIsCleaning(true);
 
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('trash_items', {
-        paths: [confirmModalModule.path],
-        dryRun: false,
-      });
-    } catch {
-      // safe fallback if in dev webview
+      const { voltzService } = await import('../services/tauri/voltzService');
+      await voltzService.trashItems([confirmModalModule.path], false);
+
+      const freedGb = (confirmModalModule.estimatedMb / 1024).toFixed(1);
+      setModules((prev) =>
+        prev.map((m) =>
+          m.id === confirmModalModule.id
+            ? { ...m, estimatedMb: 0, fileCount: 0, isCleaned: true }
+            : m
+        )
+      );
+
+      setConfirmModalModule(null);
+      setCleanedNotification(`Moved ${freedGb} GB of ${confirmModalModule.name} safely to macOS Trash.`);
+      setTimeout(() => setCleanedNotification(null), 4000);
+    } catch (err) {
+      setCleanedNotification(`Failed to clean ${confirmModalModule.name}: ${String(err)}`);
+      setTimeout(() => setCleanedNotification(null), 4000);
+    } finally {
+      setIsCleaning(false);
     }
-
-    const freedGb = (confirmModalModule.estimatedMb / 1024).toFixed(1);
-    setModules((prev) =>
-      prev.map((m) =>
-        m.id === confirmModalModule.id
-          ? { ...m, estimatedMb: 0, fileCount: 0, isCleaned: true }
-          : m
-      )
-    );
-
-    setIsCleaning(false);
-    setConfirmModalModule(null);
-    setCleanedNotification(`Moved ${freedGb} GB of ${confirmModalModule.name} safely to macOS Trash.`);
-    setTimeout(() => setCleanedNotification(null), 4000);
   };
 
   /** Master 1-Click Clean for all reclaimable junk */
@@ -222,27 +221,27 @@ export const StorageCleanerView: React.FC = () => {
     setIsCleaningAll(true);
 
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('trash_items', {
-        paths: modules.map((m) => m.path),
-        dryRun: false,
-      });
-    } catch {
-      // safe fallback
-    }
+      const { voltzService } = await import('../services/tauri/voltzService');
+      await voltzService.trashItems(
+        modules.map((m) => m.path),
+        false
+      );
 
-    const totalFreed = totalReclaimableGb;
-    setTimeout(() => {
+      const totalFreed = totalReclaimableGb;
       setModules((prev) =>
         prev.map((m) => ({ ...m, estimatedMb: 0, fileCount: 0, isCleaned: true }))
       );
       setDetailedFolders((prev) =>
         prev.map((f) => ({ ...f, size_bytes: 0, file_count: 0, selected: false }))
       );
-      setIsCleaningAll(false);
       setCleanedNotification(`Clean complete! Freed ${totalFreed} GB. All junk moved safely to macOS Trash.`);
       setTimeout(() => setCleanedNotification(null), 4000);
-    }, 1100);
+    } catch (err) {
+      setCleanedNotification(`Clean failed: ${String(err)}`);
+      setTimeout(() => setCleanedNotification(null), 4000);
+    } finally {
+      setIsCleaningAll(false);
+    }
   };
 
   /** Toggles selection of a specific detailed folder */

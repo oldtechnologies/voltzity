@@ -6,9 +6,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+/// Global singleton file logger instance protected by a mutex.
 static LOGGER_INSTANCE: Mutex<Option<FileLogger>> = Mutex::new(None);
 
-/// Persistent file logger writing rolling diagnostic entries to disk.
+/// Persistent file logger writing structured diagnostic entries to disk.
 pub struct FileLogger {
     /// File path to active log file.
     log_path: PathBuf,
@@ -17,17 +18,17 @@ pub struct FileLogger {
 impl FileLogger {
     /// Initializes or retrieves the global file logger at `~/Library/Logs/Voltzity/voltzity.log`.
     ///
-    /// @param custom_dir Optional directory override for testing.
-    /// @return Configured [`FileLogger`].
+    /// # Arguments
+    /// * `custom_dir` - Optional directory override for testing.
+    ///
+    /// # Returns
+    /// Configured [`FileLogger`].
     pub fn init(custom_dir: Option<&Path>) -> Self {
         let log_dir = match custom_dir {
             Some(d) => d.to_path_buf(),
-            None => {
-                let home = std::env::var_os("HOME")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| PathBuf::from("/tmp"));
-                home.join("Library/Logs/Voltzity")
-            }
+            None => crate::utils::resolve_home_dir()
+                .unwrap_or_else(|_| std::env::temp_dir())
+                .join("Library/Logs/Voltzity"),
         };
 
         let _ = fs::create_dir_all(&log_dir);
@@ -58,92 +59,67 @@ impl FileLogger {
     }
 }
 
-/// Logs an informational message to the persistent diagnostic log.
-///
-/// @param module Originating module name.
-/// @param message Log payload.
-pub fn log_info(module: &str, message: &str) {
+/// Dispatches a log entry through the lazily initialized global [`FileLogger`].
+fn write_log_level(level: &str, module: &str, message: &str) {
     if let Ok(guard) = LOGGER_INSTANCE.lock() {
         if let Some(logger) = guard.as_ref() {
-            logger.write_entry("INFO", module, message);
+            logger.write_entry(level, module, message);
             return;
         }
     }
 
-    // Lazy initialization if not initialized yet
     let logger = FileLogger::init(None);
-    logger.write_entry("INFO", module, message);
+    logger.write_entry(level, module, message);
     if let Ok(mut guard) = LOGGER_INSTANCE.lock() {
         *guard = Some(logger);
     }
+}
+
+/// Logs an informational message to the persistent diagnostic log.
+///
+/// # Arguments
+/// * `module` - Originating module name.
+/// * `message` - Log payload.
+pub fn log_info(module: &str, message: &str) {
+    write_log_level("INFO", module, message);
 }
 
 /// Logs a warning message to the persistent diagnostic log.
 ///
-/// @param module Originating module name.
-/// @param message Log payload.
+/// # Arguments
+/// * `module` - Originating module name.
+/// * `message` - Log payload.
 pub fn log_warn(module: &str, message: &str) {
-    if let Ok(guard) = LOGGER_INSTANCE.lock() {
-        if let Some(logger) = guard.as_ref() {
-            logger.write_entry("WARN", module, message);
-            return;
-        }
-    }
-
-    let logger = FileLogger::init(None);
-    logger.write_entry("WARN", module, message);
-    if let Ok(mut guard) = LOGGER_INSTANCE.lock() {
-        *guard = Some(logger);
-    }
+    write_log_level("WARN", module, message);
 }
 
 /// Logs an error message to the persistent diagnostic log.
 ///
-/// @param module Originating module name.
-/// @param message Log payload.
+/// # Arguments
+/// * `module` - Originating module name.
+/// * `message` - Log payload.
 pub fn log_error(module: &str, message: &str) {
-    if let Ok(guard) = LOGGER_INSTANCE.lock() {
-        if let Some(logger) = guard.as_ref() {
-            logger.write_entry("ERROR", module, message);
-            return;
-        }
-    }
-
-    let logger = FileLogger::init(None);
-    logger.write_entry("ERROR", module, message);
-    if let Ok(mut guard) = LOGGER_INSTANCE.lock() {
-        *guard = Some(logger);
-    }
+    write_log_level("ERROR", module, message);
 }
 
 /// Logs performance execution latency and emits an alert if duration exceeds 100ms.
 ///
-/// @param module Originating module name.
-/// @param operation Name of the executed operation.
-/// @param duration_ms Time taken in milliseconds.
+/// # Arguments
+/// * `module` - Originating module name.
+/// * `operation` - Name of the executed operation.
+/// * `duration_ms` - Time taken in milliseconds.
 pub fn log_perf(module: &str, operation: &str, duration_ms: u128) {
     let level = if duration_ms > 100 { "WARN:SLOW_OP" } else { "PERF" };
     let msg = format!("Operation '{}' finished in {}ms", operation, duration_ms);
-    if let Ok(guard) = LOGGER_INSTANCE.lock() {
-        if let Some(logger) = guard.as_ref() {
-            logger.write_entry(level, module, &msg);
-            return;
-        }
-    }
-
-    let logger = FileLogger::init(None);
-    logger.write_entry(level, module, &msg);
-    if let Ok(mut guard) = LOGGER_INSTANCE.lock() {
-        *guard = Some(logger);
-    }
+    write_log_level(level, module, &msg);
 }
 
 /// Returns the primary log file path.
 ///
-/// @return PathBuf to voltzity.log.
+/// # Returns
+/// [`PathBuf`] to `voltzity.log`.
 pub fn get_log_file_path() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/tmp"));
-    home.join("Library/Logs/Voltzity/voltzity.log")
+    crate::utils::resolve_home_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("Library/Logs/Voltzity/voltzity.log")
 }

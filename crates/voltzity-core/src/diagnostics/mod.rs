@@ -14,25 +14,29 @@ use std::process::Command;
 /// Gathers comprehensive system diagnostics, telemetry, and log files,
 /// and compresses them into a single ZIP archive saved inside `~/Downloads/`.
 ///
-/// @param home_override Optional home directory path for test isolation.
-/// @return Path to generated diagnostic ZIP archive.
+/// # Arguments
+/// * `home_override` - Optional home directory path for test isolation.
+///
+/// # Returns
+/// Path to generated diagnostic ZIP archive.
+///
+/// # Errors
+/// Returns [`VoltzError`] if directory creation, file writing, or archive generation fails.
 pub fn generate_diagnostics_bundle(home_override: Option<&Path>) -> VoltzResult<PathBuf> {
     log_info("Diagnostics", "Beginning diagnostics bundle collection");
 
     let home = match home_override {
         Some(p) => p.to_path_buf(),
-        None => std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("/tmp")),
+        None => crate::utils::resolve_home_dir()?,
     };
 
     let downloads_dir = home.join("Downloads");
-    let _ = fs::create_dir_all(&downloads_dir);
+    fs::create_dir_all(&downloads_dir)?;
 
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
     let bundle_name = format!("Voltzity_Diagnostics_{}", timestamp);
     let temp_staging_dir = home.join("Library/Caches/Voltzity/staging").join(&bundle_name);
-    let _ = fs::create_dir_all(&temp_staging_dir);
+    fs::create_dir_all(&temp_staging_dir)?;
 
     // 1. Gather System Hardware & OS Details
     let mut tele = TelemetryEngine::new();
@@ -89,14 +93,14 @@ pub fn generate_diagnostics_bundle(home_override: Option<&Path>) -> VoltzResult<
         battery_snapshot.condition
     );
 
-    let _ = fs::write(temp_staging_dir.join("system_report.txt"), sys_report);
+    fs::write(temp_staging_dir.join("system_report.txt"), sys_report)?;
 
     // 2. Write JSON Snapshots
     if let Ok(mem_json) = serde_json::to_string_pretty(&mem_snapshot) {
-        let _ = fs::write(temp_staging_dir.join("memory_telemetry.json"), mem_json);
+        fs::write(temp_staging_dir.join("memory_telemetry.json"), mem_json)?;
     }
     if let Ok(batt_json) = serde_json::to_string_pretty(&battery_snapshot) {
-        let _ = fs::write(temp_staging_dir.join("battery_telemetry.json"), batt_json);
+        fs::write(temp_staging_dir.join("battery_telemetry.json"), batt_json)?;
     }
 
     // 3. Collect Runtime Logs
@@ -104,7 +108,7 @@ pub fn generate_diagnostics_bundle(home_override: Option<&Path>) -> VoltzResult<
     if log_file.exists() {
         let _ = fs::copy(&log_file, temp_staging_dir.join("voltzity.log"));
     } else {
-        let _ = fs::write(temp_staging_dir.join("voltzity.log"), "Log file initialized empty.");
+        fs::write(temp_staging_dir.join("voltzity.log"), "Log file initialized empty.")?;
     }
 
     let frontend_log = home.join("Library/Logs/Voltzity/frontend.log");
@@ -118,7 +122,6 @@ pub fn generate_diagnostics_bundle(home_override: Option<&Path>) -> VoltzResult<
 
     #[cfg(target_os = "macos")]
     {
-        // Use native macOS zip command
         let status = Command::new("/usr/bin/zip")
             .args(["-r", "-q"])
             .arg(&output_zip_path)
@@ -126,21 +129,36 @@ pub fn generate_diagnostics_bundle(home_override: Option<&Path>) -> VoltzResult<
             .current_dir(&temp_staging_dir)
             .status();
 
-        if let Err(e) = status {
-            log_error("Diagnostics", &format!("Failed to spawn /usr/bin/zip: {}", e));
-            return Err(VoltzError::Io(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("Failed to create diagnostics zip: {}", e),
-            )));
+        match status {
+            Ok(exit) if exit.success() => {}
+            Ok(exit) => {
+                let _ = fs::remove_dir_all(&temp_staging_dir);
+                log_error(
+                    "Diagnostics",
+                    &format!("/usr/bin/zip exited with non-zero status: {}", exit),
+                );
+                return Err(VoltzError::Io(std::io::Error::other(format!(
+                    "Diagnostics zip exited with status: {}",
+                    exit
+                ))));
+            }
+            Err(e) => {
+                let _ = fs::remove_dir_all(&temp_staging_dir);
+                log_error("Diagnostics", &format!("Failed to spawn /usr/bin/zip: {}", e));
+                return Err(VoltzError::Io(std::io::Error::other(format!(
+                    "Failed to create diagnostics zip: {}",
+                    e
+                ))));
+            }
         }
     }
 
     #[cfg(not(target_os = "macos"))]
     {
-        // Fallback: copy staging directory directly
-        let fallback_tar = downloads_dir.join(format!("{}.tar", bundle_name));
-        let _ = fs::write(&fallback_tar, "Diagnostics bundle placeholder");
-        return Ok(fallback_tar);
+        let _ = fs::remove_dir_all(&temp_staging_dir);
+        return Err(VoltzError::Config(
+            "Diagnostics archive creation is only supported on macOS".to_string(),
+        ));
     }
 
     // Clean up staging directory

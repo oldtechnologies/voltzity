@@ -15,11 +15,39 @@ pub struct TrashResult {
     pub is_dry_run: bool,
 }
 
+/// Performs the platform-appropriate deletion or OS trash move for a single path.
+fn delete_or_trash_path(p: &Path) -> VoltzResult<()> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        trash::delete(p).map_err(|e| VoltzError::Trash {
+            path: p.to_string_lossy().to_string(),
+            reason: e.to_string(),
+        })
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        if p.is_dir() {
+            std::fs::remove_dir_all(p).map_err(|e| VoltzError::Trash {
+                path: p.to_string_lossy().to_string(),
+                reason: e.to_string(),
+            })
+        } else {
+            std::fs::remove_file(p).map_err(|e| VoltzError::Trash {
+                path: p.to_string_lossy().to_string(),
+                reason: e.to_string(),
+            })
+        }
+    }
+}
+
 /// Moves a file or directory to the operating system's Trash / Recycle Bin.
 ///
-/// @param path Target path on filesystem.
-/// @param dry_run If true, calculates freed bytes without deleting files.
-/// @return [`TrashResult`] containing size freed and confirmation.
+/// # Arguments
+/// * `path` - Target path on filesystem.
+/// * `dry_run` - If `true`, calculates freed bytes without deleting files.
+///
+/// # Returns
+/// [`TrashResult`] containing size freed and confirmation.
 pub fn safe_trash<P: AsRef<Path>>(path: P, dry_run: bool) -> VoltzResult<TrashResult> {
     let p: &Path = path.as_ref();
     if !p.exists() {
@@ -32,27 +60,7 @@ pub fn safe_trash<P: AsRef<Path>>(path: P, dry_run: bool) -> VoltzResult<TrashRe
     let freed_bytes: u64 = calculate_path_size(p);
 
     if !dry_run {
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        {
-            trash::delete(p).map_err(|e| VoltzError::Trash {
-                path: p.to_string_lossy().to_string(),
-                reason: e.to_string(),
-            })?;
-        }
-        #[cfg(any(target_os = "android", target_os = "ios"))]
-        {
-            if p.is_dir() {
-                std::fs::remove_dir_all(p).map_err(|e| VoltzError::Trash {
-                    path: p.to_string_lossy().to_string(),
-                    reason: e.to_string(),
-                })?;
-            } else {
-                std::fs::remove_file(p).map_err(|e| VoltzError::Trash {
-                    path: p.to_string_lossy().to_string(),
-                    reason: e.to_string(),
-                })?;
-            }
-        }
+        delete_or_trash_path(p)?;
     }
 
     Ok(TrashResult {
@@ -64,9 +72,12 @@ pub fn safe_trash<P: AsRef<Path>>(path: P, dry_run: bool) -> VoltzResult<TrashRe
 
 /// Batch moves multiple files or directories to the OS Trash.
 ///
-/// @param paths Slice of target paths.
-/// @param dry_run If true, only previews the freed bytes without modifying disk.
-/// @return Combined [`TrashResult`].
+/// # Arguments
+/// * `paths` - Slice of target paths.
+/// * `dry_run` - If `true`, only previews the freed bytes without modifying disk.
+///
+/// # Returns
+/// Combined [`TrashResult`].
 pub fn safe_trash_batch<P: AsRef<Path>>(paths: &[P], dry_run: bool) -> VoltzResult<TrashResult> {
     let mut total_freed: u64 = 0;
     let mut processed_paths: Vec<PathBuf> = Vec::new();
@@ -74,31 +85,12 @@ pub fn safe_trash_batch<P: AsRef<Path>>(paths: &[P], dry_run: bool) -> VoltzResu
     for p in paths {
         let path_ref: &Path = p.as_ref();
         if path_ref.exists() {
-            total_freed += calculate_path_size(path_ref);
-            processed_paths.push(path_ref.to_path_buf());
+            let item_size = calculate_path_size(path_ref);
             if !dry_run {
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                {
-                    trash::delete(path_ref).map_err(|e| VoltzError::Trash {
-                        path: path_ref.to_string_lossy().to_string(),
-                        reason: e.to_string(),
-                    })?;
-                }
-                #[cfg(any(target_os = "android", target_os = "ios"))]
-                {
-                    if path_ref.is_dir() {
-                        std::fs::remove_dir_all(path_ref).map_err(|e| VoltzError::Trash {
-                            path: path_ref.to_string_lossy().to_string(),
-                            reason: e.to_string(),
-                        })?;
-                    } else {
-                        std::fs::remove_file(path_ref).map_err(|e| VoltzError::Trash {
-                            path: path_ref.to_string_lossy().to_string(),
-                            reason: e.to_string(),
-                        })?;
-                    }
-                }
+                delete_or_trash_path(path_ref)?;
             }
+            total_freed += item_size;
+            processed_paths.push(path_ref.to_path_buf());
         }
     }
 
@@ -126,4 +118,34 @@ pub fn calculate_path_size<P: AsRef<Path>>(path: P) -> u64 {
         }
     }
     size
+}
+
+/// Returns `(used_bytes, total_bytes)` for the primary `/` mount using `sysinfo::Disks`.
+///
+/// # Returns
+/// Tuple of `(used_bytes, total_bytes)`, or `(0, 0)` if unavailable.
+pub fn get_root_disk_usage_bytes() -> (u64, u64) {
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let root_disk = disks
+        .iter()
+        .find(|d| d.mount_point() == Path::new("/"))
+        .or_else(|| disks.first());
+
+    match root_disk {
+        Some(disk) => {
+            let total = disk.total_space();
+            let used = total.saturating_sub(disk.available_space());
+            (used, total)
+        }
+        None => (0, 0),
+    }
+}
+
+/// Returns the root disk usage percentage (0–100) using `sysinfo::Disks`.
+///
+/// # Returns
+/// Integer percentage of used space on the primary `/` mount, or `0` if unavailable.
+pub fn get_root_disk_usage_percent() -> u64 {
+    let (used, total) = get_root_disk_usage_bytes();
+    (used.saturating_mul(100)).checked_div(total).unwrap_or(0)
 }

@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState, useRef, useEffect, useMemo } from 'react';
+import { useNotification } from '@voltzity/ui';
 
 /**
  * Context value contract for persistent mobile sync and desktop remote control.
@@ -36,8 +37,6 @@ export interface MobileSyncContextValue {
   errorMessage: string | null;
   /** Whether a remote trigger action is in flight */
   isTriggering: boolean;
-  /** Current epoch seconds for expiration countdown */
-  currentEpoch: number;
   /** Initiates connection via Account Direct Connect or Temporary PIN */
   initiateConnection: (mode: 'account' | 'pin', pin?: string) => void;
   /** Dispatches one-way remote optimization command to desktop host */
@@ -97,26 +96,20 @@ export const MobileSyncProvider: React.FC<MobileSyncProviderProps> = ({ children
   const [desktopCpuPercent] = useState<number>(28);
   /** Mirrored desktop battery charge percentage */
   const [desktopBatteryPercent] = useState<number>(92);
-  /** Transient toast notification message */
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  /** Transient toast notification manager */
+  const { notification, notify } = useNotification(2500);
+  const actionNotice = notification?.message ?? null;
   /** Connection error message */
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   /** Whether a remote trigger action is in flight */
   const [isTriggering, setIsTriggering] = useState<boolean>(false);
-  /** Current epoch seconds for expiration countdown */
-  const [currentEpoch, setCurrentEpoch] = useState<number>(Math.floor(Date.now() / 1000));
 
   /** Persistent WebSocket reference that survives view unmounts */
   const wsRef = useRef<WebSocket | null>(null);
 
-  // Global 1-second ticker for session countdowns
+  // Clean up persistent WebSocket when provider unmounts
   useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentEpoch(Math.floor(Date.now() / 1000));
-    }, 1000);
-
     return () => {
-      clearInterval(timer);
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
@@ -275,10 +268,8 @@ export const MobileSyncProvider: React.FC<MobileSyncProviderProps> = ({ children
 
   /**
    * Disconnects active mobile pairing session.
-   *
-   * @returns void
    */
-  const disconnect = (): void => {
+  const disconnect = useCallback((): void => {
     if (wsRef.current) {
       wsRef.current.close();
       wsRef.current = null;
@@ -286,35 +277,54 @@ export const MobileSyncProvider: React.FC<MobileSyncProviderProps> = ({ children
     setIsPaired(false);
     setSessionToken(null);
     setExpiresAt(null);
-    setActionNotice('Disconnected from desktop host.');
-    setTimeout(() => setActionNotice(null), 2500);
-  };
+    notify('Disconnected from desktop host.', 'info');
+  }, [notify]);
+
+  const contextValue = useMemo<MobileSyncContextValue>(
+    () => ({
+      hostIp,
+      setHostIp,
+      connectMode,
+      setConnectMode,
+      isPaired,
+      isConnecting,
+      pairedMode,
+      expiresAt,
+      sessionToken,
+      desktopId,
+      desktopRamPressure,
+      desktopCpuPercent,
+      desktopBatteryPercent,
+      actionNotice,
+      errorMessage,
+      isTriggering,
+      initiateConnection,
+      handleRemoteTrigger,
+      disconnect,
+    }),
+    [
+      hostIp,
+      connectMode,
+      isPaired,
+      isConnecting,
+      pairedMode,
+      expiresAt,
+      sessionToken,
+      desktopId,
+      desktopRamPressure,
+      desktopCpuPercent,
+      desktopBatteryPercent,
+      actionNotice,
+      errorMessage,
+      isTriggering,
+      initiateConnection,
+      handleRemoteTrigger,
+      disconnect,
+    ]
+  );
 
   return (
-    <MobileSyncContext.Provider
-      value={{
-        hostIp,
-        setHostIp,
-        connectMode,
-        setConnectMode,
-        isPaired,
-        isConnecting,
-        pairedMode,
-        expiresAt,
-        sessionToken,
-        desktopId,
-        desktopRamPressure,
-        desktopCpuPercent,
-        desktopBatteryPercent,
-        actionNotice,
-        errorMessage,
-        isTriggering,
-        currentEpoch,
-        initiateConnection,
-        handleRemoteTrigger,
-        disconnect,
-      }}
-    >
+    <MobileSyncContext.Provider value={contextValue}>
       {children}
     </MobileSyncContext.Provider>
   );

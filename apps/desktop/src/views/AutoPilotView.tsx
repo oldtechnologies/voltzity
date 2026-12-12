@@ -116,37 +116,46 @@ export const AutoPilotView: React.FC<AutoPilotViewProps> = ({ role, onUpgrade })
     let isMounted = true;
     const fetchHistory = async () => {
       try {
-        const { invoke } = await import('@tauri-apps/api/core');
-        let list = await invoke<OptimizationRecord[]>('list_optimization_history', { limit: 10 });
-        
+        const { voltzService } = await import('../services/tauri/voltzService');
+        let list = await voltzService.listOptimizationHistory(10);
+
         // Seed initial system boot records into SQLite if database is fresh
         if (Array.isArray(list) && list.length === 0) {
           try {
-            await invoke('record_optimization_action', {
-              action: 'Startup Heap Compaction',
-              target: 'macOS Virtual Memory',
-              freedBytes: 440_000_000,
-            });
-            await invoke('record_optimization_action', {
-              action: 'Purge Dormant Cache Pools',
-              target: 'Inactive Application Memory',
-              freedBytes: 780_000_000,
-            });
-            await invoke('record_optimization_action', {
-              action: 'Sweep Helper Daemons',
-              target: 'launchd System Daemons',
-              freedBytes: 210_000_000,
-            });
-            list = await invoke<OptimizationRecord[]>('list_optimization_history', { limit: 10 });
-          } catch {}
+            await Promise.all([
+              voltzService.recordOptimizationAction(
+                'Startup Heap Compaction',
+                'macOS Virtual Memory',
+                440_000_000
+              ),
+              voltzService.recordOptimizationAction(
+                'Purge Dormant Cache Pools',
+                'Inactive Application Memory',
+                780_000_000
+              ),
+              voltzService.recordOptimizationAction(
+                'Sweep Helper Daemons',
+                'launchd System Daemons',
+                210_000_000
+              ),
+            ]);
+            list = await voltzService.listOptimizationHistory(10);
+          } catch {
+            // Ignore seed errors on read-only DBs
+          }
         }
 
         if (isMounted && Array.isArray(list) && list.length > 0) {
           setHistory(list);
         }
-      } catch {}
+      } catch {
+        // Ignore when running outside Tauri shell
+      }
     };
     fetchHistory();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   /** Creates and persists a new custom autopilot rule */
@@ -213,6 +222,19 @@ export const AutoPilotView: React.FC<AutoPilotViewProps> = ({ role, onUpgrade })
     return `${Math.round(bytes / 1024 ** 2)} MB`;
   };
 
+  /**
+   * Intercepts any interaction inside Auto-Pilot when locked behind Pro.
+   *
+   * @param e - Mouse click event.
+   * @returns void
+   */
+  const handleLockedInteraction = (e: React.MouseEvent): void => {
+    if (!isLocked) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (onUpgrade) onUpgrade();
+  };
+
   const toggleRule = (id: number) => {
     if (isLocked) {
       if (onUpgrade) onUpgrade();
@@ -224,7 +246,10 @@ export const AutoPilotView: React.FC<AutoPilotViewProps> = ({ role, onUpgrade })
   };
 
   return (
-    <div className="space-y-6 pb-12">
+    <div
+      onClickCapture={handleLockedInteraction}
+      className={`space-y-6 pb-12 ${isLocked ? 'cursor-pointer select-none' : ''}`}
+    >
       {/* 0. Smart Auto-Pilot Overview Card (Pinned Top) */}
       <GlassCard className="p-4 md:p-5 shrink-0">
         <div className="flex flex-col gap-3.5">

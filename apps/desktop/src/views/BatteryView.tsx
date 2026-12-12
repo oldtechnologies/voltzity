@@ -200,29 +200,31 @@ export const BatteryView: React.FC<BatteryViewProps> = ({ isActive = true }) => 
     const nextState = !consumer.isPaused;
     Logger.info('BatteryView', `${nextState ? 'Pausing' : 'Resuming'} application: ${consumer.name} (PID: ${consumer.pid})`);
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
+      const { voltzService } = await import('../services/tauri/voltzService');
       if (nextState) {
-        await invoke('freeze_app_process', { pid: consumer.pid, name: consumer.name });
+        await voltzService.freezeAppProcess(consumer.pid, consumer.name);
       } else {
-        await invoke('wake_app_process', { pid: consumer.pid });
+        await voltzService.wakeAppProcess(consumer.pid);
       }
       Logger.info('BatteryView', `Successfully ${nextState ? 'paused' : 'resumed'} application: ${consumer.name}`);
+
+      setEnergyConsumers((prev) =>
+        prev.map((item) =>
+          item.pid === consumer.pid ? { ...item, isPaused: nextState } : item
+        )
+      );
+
+      setNotification(
+        nextState
+          ? `⏸ Paused ${consumer.name}: Background activity paused to save battery.`
+          : `⚡ Resumed ${consumer.name}: Process restored.`
+      );
+      setTimeout(() => setNotification(null), 3500);
     } catch (err) {
-      Logger.warn('BatteryView', `Native process control for ${consumer.name} returned: ${err}`);
+      Logger.warn('BatteryView', `Native process control for ${consumer.name} failed: ${String(err)}`);
+      setNotification(`Failed to ${nextState ? 'pause' : 'resume'} ${consumer.name}: ${String(err)}`);
+      setTimeout(() => setNotification(null), 3500);
     }
-
-    setEnergyConsumers((prev) =>
-      prev.map((item) =>
-        item.pid === consumer.pid ? { ...item, isPaused: nextState } : item
-      )
-    );
-
-    setNotification(
-      nextState
-        ? `⏸ Paused ${consumer.name}: Background activity paused to save battery.`
-        : `⚡ Resumed ${consumer.name}: Process restored.`
-    );
-    setTimeout(() => setNotification(null), 3500);
   };
 
   return (

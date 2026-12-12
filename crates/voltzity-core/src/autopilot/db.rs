@@ -112,7 +112,10 @@ impl AutoPilotDatabase {
 
     /// Executes database schema migrations.
     fn run_migrations(&self) -> VoltzResult<()> {
-        let lock = self.conn.lock().unwrap();
+        let lock = self
+            .conn
+            .lock()
+            .map_err(crate::utils::lock_poisoned("AutoPilotDatabase"))?;
 
         lock.execute_batch(
             r#"
@@ -141,30 +144,6 @@ impl AutoPilotDatabase {
             "#,
         )?;
 
-        // Seed initial historical records if history table is empty
-        let count: i64 = lock.query_row(
-            "SELECT COUNT(*) FROM history",
-            [],
-            |row| row.get(0),
-        ).unwrap_or(0);
-
-        if count == 0 {
-            let now = Utc::now();
-            let two_hours_ago = (now - chrono::Duration::hours(2)).to_rfc3339();
-            let four_hours_ago = (now - chrono::Duration::hours(4)).to_rfc3339();
-            let yesterday = (now - chrono::Duration::days(1)).to_rfc3339();
-            let two_days_ago = (now - chrono::Duration::days(2)).to_rfc3339();
-
-            let _ = lock.execute(
-                "INSERT INTO history (timestamp, action_taken, target, freed_bytes) VALUES
-                 (?1, 'Auto-paused 6 background apps', 'Google Chrome, Slack, Docker', 1288490188),
-                 (?2, 'Unloaded 8 inactive browser tabs', 'Chrome & Brave Browsers', 859832320),
-                 (?3, 'Cleaned temporary system caches & junk', '~/Library/Caches', 2254857830),
-                 (?4, 'Automated RAM working set compaction', 'macOS Kernel VM Subsystem', 1932735283)",
-                params![two_hours_ago, four_hours_ago, yesterday, two_days_ago],
-            );
-        }
-
         Ok(())
     }
 
@@ -182,7 +161,10 @@ impl AutoPilotDatabase {
         idle_minutes: Option<u32>,
         action: AutoPilotAction,
     ) -> VoltzResult<i64> {
-        let lock = self.conn.lock().unwrap();
+        let lock = self
+            .conn
+            .lock()
+            .map_err(crate::utils::lock_poisoned("AutoPilotDatabase"))?;
         let now_str = Utc::now().to_rfc3339();
 
         lock.execute(
@@ -198,7 +180,10 @@ impl AutoPilotDatabase {
     ///
     /// @return Vector of [`AutoPilotRule`].
     pub fn list_rules(&self) -> VoltzResult<Vec<AutoPilotRule>> {
-        let lock = self.conn.lock().unwrap();
+        let lock = self
+            .conn
+            .lock()
+            .map_err(crate::utils::lock_poisoned("AutoPilotDatabase"))?;
         let mut stmt = lock.prepare(
             "SELECT id, name, enabled, ram_threshold, idle_minutes, action, created_at FROM rules",
         )?;
@@ -238,13 +223,17 @@ impl AutoPilotDatabase {
         target: &str,
         freed_bytes: u64,
     ) -> VoltzResult<()> {
-        let lock = self.conn.lock().unwrap();
+        let lock = self
+            .conn
+            .lock()
+            .map_err(crate::utils::lock_poisoned("AutoPilotDatabase"))?;
         let now = Utc::now().to_rfc3339();
+        let clamped_bytes = i64::try_from(freed_bytes).unwrap_or(i64::MAX);
 
         lock.execute(
             "INSERT INTO history (timestamp, action_taken, target, freed_bytes)
              VALUES (?1, ?2, ?3, ?4)",
-            params![now, action_taken, target, freed_bytes as i64],
+            params![now, action_taken, target, clamped_bytes],
         )?;
 
         Ok(())
@@ -252,16 +241,23 @@ impl AutoPilotDatabase {
 
     /// Lists the most recent optimization history records.
     ///
-    /// @param limit Maximum rows to return.
-    /// @return Vector of [`OptimizationHistoryRecord`].
+    /// # Arguments
+    /// * `limit` - Maximum rows to return.
+    ///
+    /// # Returns
+    /// Vector of [`OptimizationHistoryRecord`].
     pub fn list_history(&self, limit: usize) -> VoltzResult<Vec<OptimizationHistoryRecord>> {
-        let lock = self.conn.lock().unwrap();
+        let lock = self
+            .conn
+            .lock()
+            .map_err(crate::utils::lock_poisoned("AutoPilotDatabase"))?;
+        let clamped_limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let mut stmt = lock.prepare(
             "SELECT id, timestamp, action_taken, target, freed_bytes
              FROM history ORDER BY id DESC LIMIT ?1",
         )?;
 
-        let rows = stmt.query_map(params![limit as i64], |row| {
+        let rows = stmt.query_map(params![clamped_limit], |row| {
             let ts_str: String = row.get(1)?;
             let timestamp = DateTime::parse_from_rfc3339(&ts_str)
                 .map(|dt| dt.with_timezone(&Utc))
@@ -272,7 +268,7 @@ impl AutoPilotDatabase {
                 timestamp,
                 action_taken: row.get(2)?,
                 target: row.get(3)?,
-                freed_bytes: row.get::<_, i64>(4)? as u64,
+                freed_bytes: row.get::<_, i64>(4)?.max(0) as u64,
             })
         })?;
 

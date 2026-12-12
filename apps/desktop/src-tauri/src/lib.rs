@@ -6,7 +6,6 @@ pub mod tray;
 
 use commands::*;
 use std::sync::Arc;
-use tauri::Manager;
 use voltzity_core::autopilot::AutoPilotDatabase;
 use voltzity_core::hibernation::HibernationManager;
 use voltzity_core::license::LicenseManager;
@@ -18,15 +17,35 @@ pub fn run() {
     let lan_state = Arc::new(LanServerState::new());
     let lan_state_clone = Arc::clone(&lan_state);
 
-    // Spawn LAN server in background
+    // Spawn LAN server in background and log startup failures instead of discarding them
     tauri::async_runtime::spawn(async move {
-        let _ = start_lan_server(None, lan_state_clone).await;
+        if let Err(e) = start_lan_server(None, lan_state_clone).await {
+            voltzity_core::diagnostics::log_error(
+                "LanServer",
+                &format!("Failed to start LAN sync server: {}", e),
+            );
+        }
     });
 
+    let db = voltzity_core::utils::resolve_home_dir()
+        .ok()
+        .and_then(|home| {
+            let db_dir = home.join("Library/Application Support/Voltzity");
+            let _ = std::fs::create_dir_all(&db_dir);
+            AutoPilotDatabase::open(db_dir.join("autopilot.sqlite")).ok()
+        })
+        .unwrap_or_else(|| {
+            voltzity_core::diagnostics::log_warn(
+                "AutoPilotDB",
+                "Falling back to in-memory AutoPilot database",
+            );
+            AutoPilotDatabase::in_memory().expect("Failed to initialize fallback database")
+        });
+
     let app_state = AppState {
-        telemetry: std::sync::Mutex::new(TelemetryEngine::new()),
-        hibernation: HibernationManager::new(),
-        db: AutoPilotDatabase::in_memory().expect("Failed to initialize database"),
+        telemetry: std::sync::Arc::new(std::sync::Mutex::new(TelemetryEngine::new())),
+        hibernation: std::sync::Arc::new(HibernationManager::new()),
+        db: std::sync::Arc::new(db),
         license: LicenseManager::new(),
         lan_state,
     };
@@ -89,11 +108,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Reopen { has_visible_windows, .. } = event {
                 if !has_visible_windows {
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.show();
-                        let _ = window.unminimize();
-                        let _ = window.set_focus();
-                    }
+                    tray::focus_main_window(app);
                 }
             }
         });

@@ -14,5 +14,6 @@ pub mod license;
 pub mod storage;
 pub mod sync;
 pub mod telemetry;
+pub mod utils;
 
 pub use error::{VoltzError, VoltzResult};

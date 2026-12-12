@@ -5,6 +5,11 @@ import App from './App';
 import '@voltzity/ui/styles.css';
 import './index.css';
 
+if (typeof document !== 'undefined') {
+  document.documentElement.classList.add('voltz-desktop-shell');
+  document.body.classList.add('voltz-desktop-shell');
+}
+
 // Stream frontend diagnostic logs to native rolling log file
 Logger.setSink((level, module, message) => {
   import('@tauri-apps/api/core')

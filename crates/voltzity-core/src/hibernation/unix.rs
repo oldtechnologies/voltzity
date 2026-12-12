@@ -26,10 +26,28 @@ impl Default for UnixProcessController {
     }
 }
 
+/// Validates that a `u32` PID can be safely converted to `libc::pid_t` and does not target
+/// kernel/init/process-group (`pid <= 1`).
+#[cfg(unix)]
+fn validate_unix_pid(pid: u32) -> VoltzResult<libc::pid_t> {
+    if pid <= 1 {
+        return Err(VoltzError::ProcessHibernation {
+            pid,
+            reason: "Refusing to signal kernel or init/process-group PID (<= 1)".to_string(),
+        });
+    }
+
+    libc::pid_t::try_from(pid).map_err(|_| VoltzError::ProcessHibernation {
+        pid,
+        reason: "PID exceeds libc::pid_t range".to_string(),
+    })
+}
+
 #[cfg(unix)]
 impl ProcessController for UnixProcessController {
     fn suspend(&self, pid: u32) -> VoltzResult<()> {
-        let ret = unsafe { libc::kill(pid as libc::pid_t, libc::SIGSTOP) };
+        let pid_t = validate_unix_pid(pid)?;
+        let ret = unsafe { libc::kill(pid_t, libc::SIGSTOP) };
         if ret == 0 {
             if let Ok(mut set) = self.suspended_pids.write() {
                 set.insert(pid);
@@ -45,7 +63,8 @@ impl ProcessController for UnixProcessController {
     }
 
     fn resume(&self, pid: u32) -> VoltzResult<()> {
-        let ret = unsafe { libc::kill(pid as libc::pid_t, libc::SIGCONT) };
+        let pid_t = validate_unix_pid(pid)?;
+        let ret = unsafe { libc::kill(pid_t, libc::SIGCONT) };
         if ret == 0 {
             if let Ok(mut set) = self.suspended_pids.write() {
                 set.remove(&pid);

@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, User, Mail, Lock, Check, AlertCircle } from 'lucide-react';
-import { GlassButton } from '@voltzity/ui';
+import { GlassButton, isReservedUsername, validateUsername } from '@voltzity/ui';
 import { UserProfile } from './AuthModal';
 
 /**
@@ -53,14 +53,29 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     }
   }, [user, isOpen]);
 
+  /** Timer ref for delayed save modal dismissal cleanup. */
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
+
   if (!isOpen || !user) return null;
 
+  /**
+   * Validates profile fields against Voltzity policy and saves changes.
+   *
+   * @param e - Form submission event.
+   */
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
     const trimmedName = name.trim();
-    const trimmedUsername = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
     const trimmedEmail = email.trim();
 
     if (!trimmedName) {
@@ -68,8 +83,14 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       return;
     }
 
-    if (!trimmedUsername || trimmedUsername.length < 3) {
-      setError('Username must be at least 3 characters.');
+    const usernameCheck = validateUsername(username);
+    if (!usernameCheck.valid) {
+      setError(usernameCheck.error || 'Username must be 4 to 7 alphanumeric characters.');
+      return;
+    }
+
+    if (usernameCheck.sanitized !== user.username && isReservedUsername(usernameCheck.sanitized)) {
+      setError('This username is reserved and unavailable.');
       return;
     }
 
@@ -91,13 +112,17 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     const updated: UserProfile = {
       ...user,
       name: trimmedName,
-      username: trimmedUsername,
+      username: usernameCheck.sanitized,
       email: trimmedEmail,
     };
 
     onSave(updated);
     setIsSaved(true);
-    setTimeout(() => {
+    if (saveTimerRef.current !== null) {
+      clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
       setIsSaved(false);
       onClose();
     }, 600);

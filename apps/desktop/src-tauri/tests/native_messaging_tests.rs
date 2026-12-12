@@ -48,3 +48,22 @@ fn test_read_native_message_ping() {
         _ => panic!("Expected ExtensionMessage::Ping"),
     }
 }
+
+#[test]
+fn test_chromium_manifest_no_wildcard_and_escapes_path() {
+    use voltzity_desktop_lib::native_messaging::installer::{
+        generate_chromium_manifest, SupportedBrowser,
+    };
+
+    let manifest_json = generate_chromium_manifest("/Applications/Voltz\"ity\\Host");
+    assert!(!manifest_json.contains("chrome-extension://*"));
+
+    let parsed: serde_json::Value =
+        serde_json::from_str(&manifest_json).expect("Manifest must be valid JSON");
+    assert_eq!(parsed["path"], "/Applications/Voltz\"ity\\Host");
+    assert_eq!(
+        "chrome".parse::<SupportedBrowser>().ok(),
+        Some(SupportedBrowser::Chrome)
+    );
+    assert!("unknown_browser".parse::<SupportedBrowser>().is_err());
+}

@@ -1,16 +1,25 @@
 //! Async WebSocket server for desktop remote control pairing.
 
 use crate::error::{VoltzError, VoltzResult};
+use crate::hibernation::HibernationManager;
 use crate::sync::protocol::{
-    generate_pairing_pin, validate_pairing_pin, ConnectedDevice, SyncMessage, VOLTZITY_DEFAULT_PORT,
+    generate_pairing_pin, generate_session_token, validate_pairing_pin, ConnectedDevice,
+    SyncMessage, VOLTZITY_DEFAULT_PORT,
 };
 use futures_util::{SinkExt, StreamExt};
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, RwLock};
+use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
 use tokio_tungstenite::tungstenite::Message;
-use tracing::{error, info};
+use tracing::{error, info, warn};
+
+/// Maximum failed pairing attempts allowed per peer IP within the rate-limit window.
+const MAX_FAILED_ATTEMPTS: u32 = 5;
+/// Duration of the per-IP failed-attempt rate-limit window.
+const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 
 /// State of active desktop pairing server.
 pub struct LanServerState {
@@ -24,33 +33,40 @@ pub struct LanServerState {
     pub connected_device: RwLock<Option<ConnectedDevice>>,
     /// Active temporary connection timeout preset in seconds (defaults to 3600 = 60m).
     pub temporary_timeout_secs: RwLock<u64>,
-    /// Account email for direct account pairing.
-    pub account_email: RwLock<String>,
+    /// Configured account email for direct account pairing (`None` until a user signs in).
+    pub account_email: RwLock<Option<String>>,
+    /// Per-IP failed pairing attempt counter and window start timestamp.
+    failed_attempts: RwLock<HashMap<IpAddr, (u32, Instant)>>,
+    /// Hibernation manager used to execute remote process suspension commands.
+    hibernation: HibernationManager,
 }
 
 impl LanServerState {
     /// Creates a new state with a freshly generated PIN and default settings.
     ///
-    /// @return Initialized LanServerState instance.
+    /// # Returns
+    /// Initialized [`LanServerState`] instance.
     pub fn new() -> Self {
         let pin: String = generate_pairing_pin();
-        eprintln!("[VOLTZITY_LAN] Active pairing PIN: {}", pin);
+        info!("[VOLTZITY_LAN] Initialized pairing state");
         Self {
             active_pin: RwLock::new(pin),
             authorized_tokens: RwLock::new(HashMap::new()),
             desktop_id: format!("voltzity-desktop-{}", &generate_pairing_pin()[..4]),
             connected_device: RwLock::new(None),
             temporary_timeout_secs: RwLock::new(3600), // Default 60 minutes
-            account_email: RwLock::new("admin@voltzity.com".to_string()),
+            account_email: RwLock::new(None),
+            failed_attempts: RwLock::new(HashMap::new()),
+            hibernation: HibernationManager::new(),
         }
     }
 
     /// Resets the pairing PIN to a new random value.
     ///
-    /// @return Freshly generated 6-digit PIN string.
+    /// # Returns
+    /// Freshly generated 6-digit PIN string.
     pub fn refresh_pin(&self) -> String {
         let new_pin: String = generate_pairing_pin();
-        eprintln!("[VOLTZITY_LAN] Refreshed pairing PIN: {}", new_pin);
         if let Ok(mut lock) = self.active_pin.write() {
             *lock = new_pin.clone();
         }
@@ -59,14 +75,16 @@ impl LanServerState {
 
     /// Returns the current active PIN.
     ///
-    /// @return Active 6-digit PIN string.
+    /// # Returns
+    /// Active 6-digit PIN string.
     pub fn get_pin(&self) -> String {
         self.active_pin.read().map(|p| p.clone()).unwrap_or_default()
     }
 
     /// Updates the temporary connection timeout preset.
     ///
-    /// @param secs Expiration duration in seconds (60, 3600, or 5184000).
+    /// # Arguments
+    /// * `secs` - Expiration duration in seconds (60, 3600, or 5184000).
     pub fn set_timeout_preset(&self, secs: u64) {
         if let Ok(mut lock) = self.temporary_timeout_secs.write() {
             *lock = secs;
@@ -75,32 +93,52 @@ impl LanServerState {
 
     /// Retrieves the current temporary connection timeout preset in seconds.
     ///
-    /// @return Timeout in seconds.
+    /// # Returns
+    /// Timeout in seconds.
     pub fn get_timeout_preset(&self) -> u64 {
-        self.temporary_timeout_secs.read().map(|g| *g).unwrap_or(3600)
+        self.temporary_timeout_secs
+            .read()
+            .map(|g| *g)
+            .unwrap_or(3600)
     }
 
     /// Updates the configured account email for direct account pairing.
+    /// Passing an empty/whitespace string clears the configured email.
     ///
-    /// @param email User account email address.
+    /// # Arguments
+    /// * `email` - User account email address.
     pub fn set_account_email(&self, email: String) {
         if let Ok(mut lock) = self.account_email.write() {
-            *lock = email;
+            let trimmed = email.trim().to_string();
+            *lock = if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed)
+            };
         }
     }
 
-    /// Retrieves the current configured account email.
+    /// Retrieves the current configured account email, or an empty string if unset.
     ///
-    /// @return Account email string.
+    /// # Returns
+    /// Account email string.
     pub fn get_account_email(&self) -> String {
-        self.account_email.read().map(|e| e.clone()).unwrap_or_else(|_| "admin@voltzity.com".to_string())
+        self.account_email
+            .read()
+            .ok()
+            .and_then(|e| e.clone())
+            .unwrap_or_default()
     }
 
     /// Retrieves the active connected mobile device information if connected.
     ///
-    /// @return Option containing ConnectedDevice or None.
+    /// # Returns
+    /// `Option<ConnectedDevice>` if a companion is paired.
     pub fn get_connected_device(&self) -> Option<ConnectedDevice> {
-        self.connected_device.read().ok().and_then(|lock| lock.clone())
+        self.connected_device
+            .read()
+            .ok()
+            .and_then(|lock| lock.clone())
     }
 
     /// Disconnects the active connected mobile device and invalidates session tokens.
@@ -112,6 +150,97 @@ impl LanServerState {
             token_lock.clear();
         }
     }
+
+    /// Checks whether the given peer IP is currently rate-limited for pairing attempts.
+    pub fn is_rate_limited(&self, ip: IpAddr) -> bool {
+        let now = Instant::now();
+        if let Ok(mut lock) = self.failed_attempts.write() {
+            if let Some((count, window_start)) = lock.get(&ip).copied() {
+                if now.duration_since(window_start) >= RATE_LIMIT_WINDOW {
+                    lock.remove(&ip);
+                    return false;
+                }
+                return count >= MAX_FAILED_ATTEMPTS;
+            }
+        }
+        false
+    }
+
+    /// Records a failed pairing attempt for the given peer IP.
+    fn record_failed_attempt(&self, ip: IpAddr) {
+        let now = Instant::now();
+        if let Ok(mut lock) = self.failed_attempts.write() {
+            let entry = lock.entry(ip).or_insert((0, now));
+            if now.duration_since(entry.1) >= RATE_LIMIT_WINDOW {
+                *entry = (1, now);
+            } else {
+                entry.0 = entry.0.saturating_add(1);
+            }
+        }
+    }
+
+    /// Clears failed pairing attempt tracking for an IP after successful authentication.
+    fn clear_failed_attempts(&self, ip: IpAddr) {
+        if let Ok(mut lock) = self.failed_attempts.write() {
+            lock.remove(&ip);
+        }
+    }
+
+    /// Registers a newly paired device, replacing any prior companion and invalidating old tokens.
+    fn register_connected_device(
+        &self,
+        peer_ip: IpAddr,
+        device_name: String,
+        mode: &str,
+        token_prefix: &str,
+        expires_at: Option<u64>,
+    ) -> SyncMessage {
+        let token = generate_session_token(token_prefix);
+        if let Ok(mut tokens) = self.authorized_tokens.write() {
+            tokens.clear();
+            tokens.insert(token.clone(), expires_at);
+        }
+
+        let clean_name = if device_name.trim().is_empty() {
+            "Mobile Companion".to_string()
+        } else {
+            device_name.trim().to_string()
+        };
+
+        let connected_device_info = ConnectedDevice {
+            name: clean_name,
+            ip: peer_ip.to_string(),
+            mode: mode.to_string(),
+            connected_at: chrono::Local::now().format("%H:%M:%S").to_string(),
+            expires_at,
+        };
+
+        if let Ok(mut dev_lock) = self.connected_device.write() {
+            *dev_lock = Some(connected_device_info);
+        }
+
+        self.clear_failed_attempts(peer_ip);
+
+        SyncMessage::PairResponse {
+            success: true,
+            session_token: Some(token),
+            desktop_id: self.desktop_id.clone(),
+            mode: mode.to_string(),
+            expires_at,
+        }
+    }
+
+    /// Validates a session token and prunes expired tokens.
+    fn validate_and_prune_token(&self, session_token: &str, now_epoch: u64) -> bool {
+        if let Ok(mut tokens) = self.authorized_tokens.write() {
+            tokens.retain(|_, exp| match exp {
+                Some(e) => now_epoch <= *e,
+                None => true,
+            });
+            return tokens.contains_key(session_token);
+        }
+        false
+    }
 }
 
 impl Default for LanServerState {
@@ -122,26 +251,72 @@ impl Default for LanServerState {
 
 /// Starts an asynchronous WebSocket server on the given port.
 ///
-/// @param port Local TCP port to bind (defaults to 7890).
-/// @param state Shared state handle.
-/// @return Bound TCP listener socket address.
+/// # Arguments
+/// * `port` - Local TCP port to bind (defaults to [`VOLTZITY_DEFAULT_PORT`]).
+/// * `state` - Shared state handle.
+///
+/// # Returns
+/// Bound TCP listener socket address.
+///
+/// # Errors
+/// Returns [`VoltzError::Sync`] if binding fails.
 pub async fn start_lan_server(
     port: Option<u16>,
     state: Arc<LanServerState>,
 ) -> VoltzResult<SocketAddr> {
+    let (addr, _shutdown_tx) = start_lan_server_with_shutdown(port, state).await?;
+    Ok(addr)
+}
+
+/// Starts an asynchronous WebSocket server and returns a shutdown signal sender.
+///
+/// # Arguments
+/// * `port` - Local TCP port to bind (defaults to [`VOLTZITY_DEFAULT_PORT`]).
+/// * `state` - Shared state handle.
+///
+/// # Returns
+/// Tuple of the bound [`SocketAddr`] and a [`watch::Sender<bool>`] that stops the accept loop
+/// when `true` is sent.
+pub async fn start_lan_server_with_shutdown(
+    port: Option<u16>,
+    state: Arc<LanServerState>,
+) -> VoltzResult<(SocketAddr, watch::Sender<bool>)> {
     let listen_port = port.unwrap_or(VOLTZITY_DEFAULT_PORT);
     let addr: SocketAddr = ([0, 0, 0, 0], listen_port).into();
-    let listener = TcpListener::bind(addr).await.map_err(|e| VoltzError::Sync(e.to_string()))?;
-    let bound_addr = listener.local_addr().map_err(|e| VoltzError::Sync(e.to_string()))?;
+    let listener = TcpListener::bind(addr)
+        .await
+        .map_err(|e| VoltzError::Sync(e.to_string()))?;
+    let bound_addr = listener
+        .local_addr()
+        .map_err(|e| VoltzError::Sync(e.to_string()))?;
+
+    let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
 
     tokio::spawn(async move {
-        while let Ok((stream, peer_addr)) = listener.accept().await {
-            let state_clone = Arc::clone(&state);
-            tokio::spawn(handle_connection(stream, peer_addr, state_clone));
+        loop {
+            tokio::select! {
+                _ = shutdown_rx.changed() => {
+                    if *shutdown_rx.borrow() {
+                        info!("LAN sync server shutting down");
+                        break;
+                    }
+                }
+                accept_res = listener.accept() => {
+                    match accept_res {
+                        Ok((stream, peer_addr)) => {
+                            let state_clone = Arc::clone(&state);
+                            tokio::spawn(handle_connection(stream, peer_addr, state_clone));
+                        }
+                        Err(e) => {
+                            warn!("LAN sync accept error: {}", e);
+                        }
+                    }
+                }
+            }
         }
     });
 
-    Ok(bound_addr)
+    Ok((bound_addr, shutdown_tx))
 }
 
 /// Handles a single incoming WebSocket client connection.
@@ -160,154 +335,164 @@ async fn handle_connection(stream: TcpStream, peer: SocketAddr, state: Arc<LanSe
         let msg = match msg_result {
             Ok(Message::Text(t)) => t,
             Ok(Message::Close(_)) => break,
-            Err(_) => break,
+            Err(e) => {
+                warn!("WebSocket read error from {}: {}", peer, e);
+                break;
+            }
             _ => continue,
         };
 
-        if let Ok(sync_msg) = serde_json::from_str::<SyncMessage>(&msg) {
-            match sync_msg {
-                SyncMessage::AccountConnect { account_email, device_name } => {
-                    let expected_email: String = state.get_account_email();
-                    let is_match: bool = account_email.trim().eq_ignore_ascii_case(&expected_email);
+        let sync_msg = match serde_json::from_str::<SyncMessage>(&msg) {
+            Ok(m) => m,
+            Err(e) => {
+                warn!("Ignoring malformed SyncMessage from {}: {}", peer, e);
+                continue;
+            }
+        };
 
-                    let response: SyncMessage = if is_match {
-                        let token: String = format!("sess_acc_{}", generate_pairing_pin());
-                        if let Ok(mut tokens) = state.authorized_tokens.write() {
-                            tokens.insert(token.clone(), None); // Account connections do not expire
-                        }
-                        let connected_device_info = ConnectedDevice {
-                            name: if device_name.trim().is_empty() {
-                                "Mobile Companion".to_string()
-                            } else {
-                                device_name
-                            },
-                            ip: peer.ip().to_string(),
-                            mode: "account".to_string(),
-                            connected_at: chrono::Local::now().format("%H:%M:%S").to_string(),
-                            expires_at: None,
-                        };
-                        // Enforce single connected mobile device constraint
-                        if let Ok(mut dev_lock) = state.connected_device.write() {
-                            *dev_lock = Some(connected_device_info);
-                        }
+        let response_opt: Option<SyncMessage> = match sync_msg {
+            SyncMessage::AccountConnect {
+                account_email,
+                device_name,
+            } => {
+                if state.is_rate_limited(peer.ip()) {
+                    Some(SyncMessage::PairResponse {
+                        success: false,
+                        session_token: None,
+                        desktop_id: state.desktop_id.clone(),
+                        mode: "account".to_string(),
+                        expires_at: None,
+                    })
+                } else {
+                    let expected_email = state.get_account_email();
+                    let is_match = !expected_email.is_empty()
+                        && account_email.trim().eq_ignore_ascii_case(&expected_email);
 
-                        SyncMessage::PairResponse {
-                            success: true,
-                            session_token: Some(token),
-                            desktop_id: state.desktop_id.clone(),
-                            mode: "account".to_string(),
-                            expires_at: None,
-                        }
+                    if is_match {
+                        Some(state.register_connected_device(
+                            peer.ip(),
+                            device_name,
+                            "account",
+                            "sess_acc_",
+                            None,
+                        ))
                     } else {
-                        SyncMessage::PairResponse {
+                        state.record_failed_attempt(peer.ip());
+                        Some(SyncMessage::PairResponse {
                             success: false,
                             session_token: None,
                             desktop_id: state.desktop_id.clone(),
                             mode: "account".to_string(),
                             expires_at: None,
-                        }
-                    };
-
-                    if let Ok(json_str) = serde_json::to_string(&response) {
-                        let _ = write.send(Message::Text(json_str.into())).await;
-                    }
-                }
-                SyncMessage::PairRequest { device_name, pin } => {
-                    let expected_pin: String = state.get_pin();
-                    let is_valid: bool = validate_pairing_pin(&pin, &expected_pin);
-
-                    let response: SyncMessage = if is_valid {
-                        let token: String = format!("sess_{}", generate_pairing_pin());
-                        let timeout_secs: u64 = state.get_timeout_preset();
-                        let now_epoch: u64 = chrono::Utc::now().timestamp() as u64;
-                        let expires_at: Option<u64> = Some(now_epoch + timeout_secs);
-
-                        if let Ok(mut tokens) = state.authorized_tokens.write() {
-                            tokens.insert(token.clone(), expires_at);
-                        }
-
-                        let connected_device_info = ConnectedDevice {
-                            name: if device_name.trim().is_empty() {
-                                "Mobile Companion".to_string()
-                            } else {
-                                device_name
-                            },
-                            ip: peer.ip().to_string(),
-                            mode: "temporary".to_string(),
-                            connected_at: chrono::Local::now().format("%H:%M:%S").to_string(),
-                            expires_at,
-                        };
-                        // Enforce single connected mobile device constraint
-                        if let Ok(mut dev_lock) = state.connected_device.write() {
-                            *dev_lock = Some(connected_device_info);
-                        }
-
-                        SyncMessage::PairResponse {
-                            success: true,
-                            session_token: Some(token),
-                            desktop_id: state.desktop_id.clone(),
-                            mode: "temporary".to_string(),
-                            expires_at,
-                        }
-                    } else {
-                        SyncMessage::PairResponse {
-                            success: false,
-                            session_token: None,
-                            desktop_id: state.desktop_id.clone(),
-                            mode: "temporary".to_string(),
-                            expires_at: None,
-                        }
-                    };
-
-                    if let Ok(json_str) = serde_json::to_string(&response) {
-                        let _ = write.send(Message::Text(json_str.into())).await;
-                    }
-                }
-                SyncMessage::RemoteCommand {
-                    session_token,
-                    action,
-                    target: _,
-                } => {
-                    let now_epoch: u64 = chrono::Utc::now().timestamp() as u64;
-                    let is_authed: bool = state
-                        .authorized_tokens
-                        .read()
-                        .map(|t| match t.get(&session_token) {
-                            Some(Some(exp)) => now_epoch <= *exp,
-                            Some(None) => true,
-                            None => false,
                         })
-                        .unwrap_or(false);
+                    }
+                }
+            }
+            SyncMessage::PairRequest { device_name, pin } => {
+                if state.is_rate_limited(peer.ip()) {
+                    Some(SyncMessage::PairResponse {
+                        success: false,
+                        session_token: None,
+                        desktop_id: state.desktop_id.clone(),
+                        mode: "temporary".to_string(),
+                        expires_at: None,
+                    })
+                } else {
+                    let expected_pin = state.get_pin();
+                    let is_valid = validate_pairing_pin(&pin, &expected_pin);
 
-                    let ack = if is_authed {
-                        let freed = if action == "PurgeRam" {
-                            let trimmed = crate::telemetry::trim_process_heap();
-                            if trimmed > 0 {
-                                trimmed as u64
-                            } else {
-                                104_857_600 // 100 MB fallback reclaimed
-                            }
-                        } else {
-                            52_428_800
-                        };
-                        SyncMessage::CommandAck {
-                            success: true,
-                            freed_bytes: freed,
-                            error: None,
-                        }
+                    if is_valid {
+                        let timeout_secs = state.get_timeout_preset();
+                        let now_epoch = chrono::Utc::now().timestamp().max(0) as u64;
+                        let expires_at = Some(now_epoch.saturating_add(timeout_secs));
+                        Some(state.register_connected_device(
+                            peer.ip(),
+                            device_name,
+                            "temporary",
+                            "sess_",
+                            expires_at,
+                        ))
                     } else {
-                        SyncMessage::CommandAck {
+                        state.record_failed_attempt(peer.ip());
+                        Some(SyncMessage::PairResponse {
+                            success: false,
+                            session_token: None,
+                            desktop_id: state.desktop_id.clone(),
+                            mode: "temporary".to_string(),
+                            expires_at: None,
+                        })
+                    }
+                }
+            }
+            SyncMessage::RemoteCommand {
+                session_token,
+                action,
+                target,
+            } => {
+                let now_epoch = chrono::Utc::now().timestamp().max(0) as u64;
+                if !state.validate_and_prune_token(&session_token, now_epoch) {
+                    Some(SyncMessage::CommandAck {
+                        success: false,
+                        freed_bytes: 0,
+                        error: Some("Unauthorized or expired session token".to_string()),
+                    })
+                } else {
+                    let ack = match action.as_str() {
+                        "PurgeRam" => {
+                            let trimmed = crate::telemetry::trim_process_heap();
+                            SyncMessage::CommandAck {
+                                success: true,
+                                freed_bytes: trimmed as u64,
+                                error: None,
+                            }
+                        }
+                        "HibernateApp" => {
+                            if let Some(pid_str) = target.as_deref() {
+                                match pid_str.trim().parse::<u32>() {
+                                    Ok(pid) => match state.hibernation.freeze_process(pid, pid_str) {
+                                        Ok(()) => SyncMessage::CommandAck {
+                                            success: true,
+                                            freed_bytes: 0,
+                                            error: None,
+                                        },
+                                        Err(e) => SyncMessage::CommandAck {
+                                            success: false,
+                                            freed_bytes: 0,
+                                            error: Some(e.to_string()),
+                                        },
+                                    },
+                                    Err(_) => SyncMessage::CommandAck {
+                                        success: false,
+                                        freed_bytes: 0,
+                                        error: Some("Invalid PID target for HibernateApp".to_string()),
+                                    },
+                                }
+                            } else {
+                                SyncMessage::CommandAck {
+                                    success: false,
+                                    freed_bytes: 0,
+                                    error: Some("Missing target PID for HibernateApp".to_string()),
+                                }
+                            }
+                        }
+                        _ => SyncMessage::CommandAck {
                             success: false,
                             freed_bytes: 0,
-                            error: Some("Unauthorized or expired session token".to_string()),
-                        }
+                            error: Some(format!("Unsupported remote action: {}", action)),
+                        },
                     };
-
-                    if let Ok(json_str) = serde_json::to_string(&ack) {
-                        let _ = write.send(Message::Text(json_str.into())).await;
-                    }
+                    Some(ack)
                 }
-                _ => {}
+            }
+            _ => None,
+        };
+
+        if let Some(resp) = response_opt {
+            if let Ok(json_str) = serde_json::to_string(&resp) {
+                if let Err(e) = write.send(Message::Text(json_str.into())).await {
+                    warn!("Failed to send WebSocket response to {}: {}", peer, e);
+                    break;
+                }
             }
         }
     }

@@ -1,13 +1,15 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { ThemeProvider } from '@voltzity/ui';
+import { ErrorBoundary, ThemeProvider } from '@voltzity/ui';
 import App from './App';
 import '@voltzity/ui/styles.css';
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
-    <ThemeProvider defaultTheme="dark">
-      <App />
-    </ThemeProvider>
+    <ErrorBoundary scope="WebRoot">
+      <ThemeProvider defaultTheme="dark">
+        <App />
+      </ThemeProvider>
+    </ErrorBoundary>
   </React.StrictMode>
 );

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, User, Lock, ArrowRight, AlertCircle } from 'lucide-react';
-import { VoltLogo, RESERVED_ACCOUNTS, isReservedUsername, validateUsername } from '@voltzity/ui';
+import { VoltLogo, authenticateReservedAccount, isReservedUsername, validateUsername } from '@voltzity/ui';
 
 /**
  * User account model with entitlement role and lifetime username change flag.
@@ -95,9 +95,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       }
     } else {
-      const reserved = RESERVED_ACCOUNTS[lowerId];
-      if (reserved) {
-        if (pass !== reserved.password) {
+      if (isReservedUsername(lowerId)) {
+        const reserved = authenticateReservedAccount(lowerId, pass);
+        if (!reserved) {
           setErrorMsg('Invalid username or password.');
           return;
         }

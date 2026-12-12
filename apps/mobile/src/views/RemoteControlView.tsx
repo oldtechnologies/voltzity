@@ -11,17 +11,30 @@ import {
   Clock,
   Radio,
   Smartphone,
+  Lock,
+  Crown,
 } from 'lucide-react';
 import { useMobileSync } from '../context/MobileSyncContext';
+
+/**
+ * Props for the RemoteControlView component.
+ */
+export interface RemoteControlViewProps {
+  /** Whether the active user holds Pro entitlement. */
+  isPro?: boolean;
+  /** Callback triggered when a non-Pro user clicks any locked control. */
+  onUpgrade?: () => void;
+}
 
 /**
  * Mobile Sync & Desktop Remote Companion View.
  * Provides dual pairing options (Account Direct Connect vs Temporary PIN),
  * live telemetry reflection from desktop host, and one-way remote optimization triggers.
  *
+ * @param props - Entitlement tier indicator and upgrade callback.
  * @returns Remote companion component.
  */
-export const RemoteControlView: React.FC = () => {
+export const RemoteControlView: React.FC<RemoteControlViewProps> = ({ isPro = false, onUpgrade }) => {
   const {
     connectMode,
     setConnectMode,
@@ -36,14 +49,37 @@ export const RemoteControlView: React.FC = () => {
     actionNotice,
     errorMessage,
     isTriggering,
-    currentEpoch,
     initiateConnection,
     handleRemoteTrigger,
     disconnect,
   } = useMobileSync();
 
+  /** Local 1-second epoch ticker active only while a temporary pairing expiration is displayed. */
+  const [currentEpoch, setCurrentEpoch] = useState<number>(() => Math.floor(Date.now() / 1000));
+
+  React.useEffect(() => {
+    if (!isPaired || expiresAt === null) return;
+    const timer = setInterval(() => {
+      setCurrentEpoch(Math.floor(Date.now() / 1000));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isPaired, expiresAt]);
+
   /** 6-digit PIN input value during manual handshake */
   const [pinInput, setPinInput] = useState<string>('');
+
+  /**
+   * Intercepts any interaction inside the sync surface when locked behind Pro.
+   *
+   * @param e - Mouse click event.
+   * @returns void
+   */
+  const handleLockedInteraction = (e: React.MouseEvent): void => {
+    if (isPro) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (onUpgrade) onUpgrade();
+  };
 
   /**
    * Handles 1-tap Account Direct Connect.
@@ -51,6 +87,10 @@ export const RemoteControlView: React.FC = () => {
    * @returns void
    */
   const handleAccountConnect = (): void => {
+    if (!isPro) {
+      if (onUpgrade) onUpgrade();
+      return;
+    }
     initiateConnection('account');
   };
 
@@ -62,6 +102,10 @@ export const RemoteControlView: React.FC = () => {
    */
   const handlePinSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
+    if (!isPro) {
+      if (onUpgrade) onUpgrade();
+      return;
+    }
     const cleaned: string = pinInput.replace(/\s+/g, '');
     if (cleaned.length < 6) {
       return;
@@ -84,19 +128,56 @@ export const RemoteControlView: React.FC = () => {
 
   return (
     <div className="space-y-4 pb-24">
+      {/* Pro Lock Upsell Banner */}
+      {!isPro && (
+        <div
+          onClick={handleLockedInteraction}
+          className="p-4 rounded-xl bg-gradient-to-r from-amber-500/15 via-emerald-500/10 to-transparent border border-amber-500/30 flex items-center justify-between gap-3 shadow-sm cursor-pointer"
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <span>Mobile Sync is PRO Only</span>
+                <Crown className="w-3.5 h-3.5 text-amber-500 fill-current" />
+              </h4>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Remote desktop pairing and telemetry require a Voltzity account with Pro entitlement ($0.99/mo).
+              </p>
+            </div>
+          </div>
+          {onUpgrade && (
+            <button
+              type="button"
+              onClick={handleLockedInteraction}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-volt-400 dark:hover:bg-volt-300 text-white dark:text-obsidian-950 text-xs font-bold transition-all shadow-md shrink-0 cursor-pointer"
+            >
+              Unlock PRO
+            </button>
+          )}
+        </div>
+      )}
+
       {/* View Header */}
       <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10">
         <div>
           <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Smartphone className="w-4 h-4 text-emerald-600 dark:text-volt-400" />
             Mobile Sync & Remote Control
+            {!isPro && (
+              <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 dark:bg-volt-400/20 text-emerald-700 dark:text-volt-400 border border-emerald-500/20 dark:border-volt-400/30 flex items-center gap-1">
+                <Lock className="w-2.5 h-2.5" /> PRO Only
+              </span>
+            )}
           </h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
             Synchronize with your PC/Mac to remotely trigger RAM compaction and tab throttling.
           </p>
         </div>
 
-        {isPaired && (
+        {isPaired && isPro && (
           <button
             type="button"
             onClick={disconnect}
@@ -124,6 +205,7 @@ export const RemoteControlView: React.FC = () => {
         </div>
       )}
 
+      <div onClickCapture={handleLockedInteraction} className={!isPro ? 'cursor-pointer select-none opacity-75' : undefined}>
       {!isPaired ? (
         <div className="space-y-3">
           {/* Connection Mode Selector Pill Bar */}
@@ -343,6 +425,7 @@ export const RemoteControlView: React.FC = () => {
           </GlassCard>
         </div>
       )}
+      </div>
     </div>
   );
 };

@@ -61,13 +61,26 @@ export const SunburstChart: React.FC<SunburstChartProps> = ({
   /** Currently hovered node for tooltip inspection */
   const [hoveredNode, setHoveredNode] = useState<SunburstDataNode | null>(null);
 
+  // Reset drill-down stack whenever the root data tree updates
+  React.useEffect(() => {
+    setNavStack([data]);
+    setHoveredNode(null);
+  }, [data]);
+
   /** Active parent node currently centered in view */
-  const currentNode = navStack[navStack.length - 1];
+  const currentNode = navStack[navStack.length - 1] ?? data;
 
   /** Total size of the active node */
   const currentTotalSize = currentNode.size_bytes || 1;
 
-  /** Calculates radial sectors for direct children */
+  /** Center coordinate of the SVG viewport */
+  const center = size / 2;
+  /** Inner hub radius */
+  const innerRadius = size * 0.22;
+  /** Outer sector ring radius */
+  const outerRadius = size * 0.44;
+
+  /** Calculates radial sectors and precomputes SVG arc path strings */
   const sectors = useMemo(() => {
     const children = currentNode.children || [];
     let cumulativeAngle = 0;
@@ -78,6 +91,28 @@ export const SunburstChart: React.FC<SunburstChartProps> = ({
       const startAngle = cumulativeAngle;
       cumulativeAngle += angle;
 
+      const startRad = ((startAngle - 90) * Math.PI) / 180;
+      const endRad = ((cumulativeAngle - 90) * Math.PI) / 180;
+
+      const x1 = center + innerRadius * Math.cos(startRad);
+      const y1 = center + innerRadius * Math.sin(startRad);
+      const x2 = center + outerRadius * Math.cos(startRad);
+      const y2 = center + outerRadius * Math.sin(startRad);
+      const x3 = center + outerRadius * Math.cos(endRad);
+      const y3 = center + outerRadius * Math.sin(endRad);
+      const x4 = center + innerRadius * Math.cos(endRad);
+      const y4 = center + innerRadius * Math.sin(endRad);
+
+      const largeArcFlag = angle > 180 ? 1 : 0;
+      const pathD = [
+        `M ${x1} ${y1}`,
+        `L ${x2} ${y2}`,
+        `A ${outerRadius} ${outerRadius} 0 ${largeArcFlag} 1 ${x3} ${y3}`,
+        `L ${x4} ${y4}`,
+        `A ${innerRadius} ${innerRadius} 0 ${largeArcFlag} 0 ${x1} ${y1}`,
+        'Z',
+      ].join(' ');
+
       const color = SECTOR_PALETTE[index % SECTOR_PALETTE.length];
 
       return {
@@ -87,9 +122,10 @@ export const SunburstChart: React.FC<SunburstChartProps> = ({
         angle,
         percentage,
         color,
+        pathD,
       };
     });
-  }, [currentNode, currentTotalSize]);
+  }, [currentNode, currentTotalSize, center, innerRadius, outerRadius]);
 
   /** Handles sector click drill-down */
   const handleSectorClick = (node: SunburstDataNode) => {
@@ -107,10 +143,6 @@ export const SunburstChart: React.FC<SunburstChartProps> = ({
       setNavStack((prev) => prev.slice(0, -1));
     }
   };
-
-  const center = size / 2;
-  const innerRadius = size * 0.22;
-  const outerRadius = size * 0.44;
 
   const displayNode = hoveredNode || currentNode;
 
@@ -154,36 +186,13 @@ export const SunburstChart: React.FC<SunburstChartProps> = ({
             <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
               {/* Outer Ring Sectors */}
               {sectors.map((sector, i) => {
-                const startRad = ((sector.startAngle - 90) * Math.PI) / 180;
-                const endRad = ((sector.endAngle - 90) * Math.PI) / 180;
-
-                const x1 = center + innerRadius * Math.cos(startRad);
-                const y1 = center + innerRadius * Math.sin(startRad);
-                const x2 = center + outerRadius * Math.cos(startRad);
-                const y2 = center + outerRadius * Math.sin(startRad);
-                const x3 = center + outerRadius * Math.cos(endRad);
-                const y3 = center + outerRadius * Math.sin(endRad);
-                const x4 = center + innerRadius * Math.cos(endRad);
-                const y4 = center + innerRadius * Math.sin(endRad);
-
-                const largeArcFlag = sector.angle > 180 ? 1 : 0;
-
-                const pathD = [
-                  `M ${x1} ${y1}`,
-                  `L ${x2} ${y2}`,
-                  `A ${outerRadius} ${outerRadius} 0 ${largeArcFlag} 1 ${x3} ${y3}`,
-                  `L ${x4} ${y4}`,
-                  `A ${innerRadius} ${innerRadius} 0 ${largeArcFlag} 0 ${x1} ${y1}`,
-                  'Z',
-                ].join(' ');
-
                 const isHovered = hoveredNode?.path === sector.node.path;
 
                 return (
                   <motion.path
-                    key={sector.node.path || i}
+                    key={`${sector.node.path}-${i}`}
                     data-testid="sunburst-sector"
-                    d={pathD}
+                    d={sector.pathD}
                     fill={sector.color}
                     fillOpacity={isHovered ? 0.95 : 0.8}
                     stroke="#080b12"

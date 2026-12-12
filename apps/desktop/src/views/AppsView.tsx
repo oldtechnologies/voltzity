@@ -290,20 +290,21 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
     const action = app.isHibernated ? 'Waking' : 'Freezing';
     Logger.info('AppsView', `${action} application process ${app.name} (PID: ${app.pid})...`);
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
+      const { voltzService } = await import('../services/tauri/voltzService');
       if (app.isHibernated) {
-        await invoke('wake_app_process', { pid: app.pid });
+        await voltzService.wakeAppProcess(app.pid);
       } else {
-        await invoke('freeze_app_process', { pid: app.pid });
+        await voltzService.freezeAppProcess(app.pid, app.name);
       }
       Logger.info('AppsView', `Successfully performed ${action.toLowerCase()} on ${app.name}`);
+      setApps((prev) =>
+        prev.map((a) => (a.pid === app.pid ? { ...a, isHibernated: !a.isHibernated } : a))
+      );
     } catch (err) {
-      Logger.warn('AppsView', `Native process control returned: ${err}`);
+      Logger.warn('AppsView', `Native process control failed for ${app.name}: ${String(err)}`);
+      setNotification(`Failed to ${app.isHibernated ? 'wake' : 'freeze'} ${app.name}: ${String(err)}`);
+      setTimeout(() => setNotification(null), 3500);
     }
-
-    setApps((prev) =>
-      prev.map((a) => (a.pid === app.pid ? { ...a, isHibernated: !a.isHibernated } : a))
-    );
   };
 
   const [isHibernatingAll, setIsHibernatingAll] = useState<boolean>(false);
@@ -313,29 +314,41 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
   const totalLeftoversMb = useMemo(() => installedApps.reduce((sum, a) => sum + a.leftoverMb, 0), [installedApps]);
   const appsPressurePercent = Math.min(95, Math.max(15, Math.round((totalAppsRamMb / 16384) * 100)));
 
-  /** Hibernates all non-protected idle processes */
+  /** Hibernates all non-protected idle processes in parallel */
   const handleHibernateAllIdle = async () => {
     setIsHibernatingAll(true);
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
+      const { voltzService } = await import('../services/tauri/voltzService');
       const unhibernated = apps.filter((a) => !a.isProtected && !a.isHibernated);
-      for (const a of unhibernated) {
-        try {
-          await invoke('freeze_app_process', { pid: a.pid });
-        } catch {}
-      }
-      const freedEstimateBytes = unhibernated.reduce((acc, a) => acc + a.memoryMb * 1024 * 1024, 0);
-      try {
-        await invoke('record_optimization_action', {
-          action: 'Hibernate Applications',
-          target: `${unhibernated.length} idle apps`,
-          freedBytes: freedEstimateBytes,
-        });
-      } catch {}
-      setApps((prev) =>
-        prev.map((a) => (a.isProtected ? a : { ...a, isHibernated: true }))
+      const results = await Promise.allSettled(
+        unhibernated.map((a) => voltzService.freezeAppProcess(a.pid, a.name))
       );
-      setNotification(`Hibernated ${unhibernated.length} idle background applications.`);
+
+      const succeededPids = new Set<number>();
+      let freedEstimateBytes = 0;
+      results.forEach((res, idx) => {
+        if (res.status === 'fulfilled') {
+          succeededPids.add(unhibernated[idx].pid);
+          freedEstimateBytes += unhibernated[idx].memoryMb * 1024 * 1024;
+        }
+      });
+
+      if (succeededPids.size > 0) {
+        await voltzService
+          .recordOptimizationAction(
+            'Hibernate Applications',
+            `${succeededPids.size} idle apps`,
+            freedEstimateBytes
+          )
+          .catch((err) => Logger.warn('AppsView', `History record failed: ${String(err)}`));
+
+        setApps((prev) =>
+          prev.map((a) => (succeededPids.has(a.pid) ? { ...a, isHibernated: true } : a))
+        );
+        setNotification(`Hibernated ${succeededPids.size} idle background applications.`);
+      } else if (unhibernated.length > 0) {
+        setNotification('Failed to hibernate idle background applications.');
+      }
       setTimeout(() => setNotification(null), 3500);
     } finally {
       setIsHibernatingAll(false);
@@ -354,16 +367,18 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
   const handleUninstallApp = async (app: InstalledAppDisplay) => {
     Logger.info('AppsView', `Uninstalling app: ${app.name} (${app.path}), total: ${app.totalSizeMb} MB`);
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('trash_items', { paths: [app.path], dryRun: false });
+      const { voltzService } = await import('../services/tauri/voltzService');
+      await voltzService.trashItems([app.path], false);
       Logger.info('AppsView', `Successfully trashed ${app.path}`);
-    } catch (err) {
-      Logger.error('AppsView', `Failed to trash ${app.path}: ${err}`);
-    }
 
-    setInstalledApps((prev) => prev.filter((a) => a.id !== app.id));
-    setNotification(`Uninstalled ${app.name} and cleaned ${(app.totalSizeMb / 1024).toFixed(2)} GB from disk.`);
-    setTimeout(() => setNotification(null), 3500);
+      setInstalledApps((prev) => prev.filter((a) => a.id !== app.id));
+      setNotification(`Uninstalled ${app.name} and cleaned ${(app.totalSizeMb / 1024).toFixed(2)} GB from disk.`);
+      setTimeout(() => setNotification(null), 3500);
+    } catch (err) {
+      Logger.error('AppsView', `Failed to trash ${app.path}: ${String(err)}`);
+      setNotification(`Failed to uninstall ${app.name}: ${String(err)}`);
+      setTimeout(() => setNotification(null), 3500);
+    }
   };
 
   /** Handles App Offloading (cleans heavy caches while keeping app preferences) */

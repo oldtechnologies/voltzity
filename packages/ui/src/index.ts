@@ -23,6 +23,12 @@ export * from './components/StatusIndicator';
 export * from './components/VoltLogo';
 export * from './components/SubscriptionModal';
 export * from './components/EditSubscriptionModal';
+export * from './components/ToastBanner';
+export * from './components/ErrorBoundary';
+
+// Hooks
+export * from './hooks/useNotification';
+export * from './hooks/useAuthSession';
 
 // Utilities & Diagnostics
 export * from './utils/logger';

@@ -179,23 +179,27 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
     const nextState = !consumer.isPaused;
     Logger.info('CpuView', `${nextState ? 'Pausing' : 'Resuming'} process: ${consumer.name} (PID: ${consumer.pid})`);
     try {
-      const { invoke } = await import('@tauri-apps/api/core');
+      const { voltzService } = await import('../services/tauri/voltzService');
       if (nextState) {
-        await invoke('freeze_app_process', { pid: consumer.pid, name: consumer.name });
+        await voltzService.freezeAppProcess(consumer.pid, consumer.name);
       } else {
-        await invoke('wake_app_process', { pid: consumer.pid });
+        await voltzService.wakeAppProcess(consumer.pid);
       }
-    } catch {}
 
-    setCpuConsumers((prev) =>
-      prev.map((item) => (item.pid === consumer.pid ? { ...item, isPaused: nextState } : item))
-    );
-    setNotification(
-      nextState
-        ? `⏸ Paused ${consumer.name}: CPU cycles freed.`
-        : `⚡ Resumed ${consumer.name}: Process restored.`
-    );
-    setTimeout(() => setNotification(null), 3500);
+      setCpuConsumers((prev) =>
+        prev.map((item) => (item.pid === consumer.pid ? { ...item, isPaused: nextState } : item))
+      );
+      setNotification(
+        nextState
+          ? `⏸ Paused ${consumer.name}: CPU cycles freed.`
+          : `⚡ Resumed ${consumer.name}: Process restored.`
+      );
+      setTimeout(() => setNotification(null), 3500);
+    } catch (err) {
+      Logger.warn('CpuView', `Failed to ${nextState ? 'pause' : 'resume'} ${consumer.name}: ${String(err)}`);
+      setNotification(`Failed to ${nextState ? 'pause' : 'resume'} ${consumer.name}: ${String(err)}`);
+      setTimeout(() => setNotification(null), 3500);
+    }
   };
 
   const pCores = cores.filter((c) => c.type === 'Performance');

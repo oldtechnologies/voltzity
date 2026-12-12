@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, User, Lock, ArrowRight, AlertCircle } from 'lucide-react';
-import { VoltLogo, RESERVED_ACCOUNTS, isReservedUsername, validateUsername } from '@voltzity/ui';
+import { VoltLogo, authenticateReservedAccount, isReservedUsername, validateUsername } from '@voltzity/ui';
 import { MobileUserProfile } from './MobileProfileModal';
 
 /**
@@ -66,9 +66,9 @@ export const MobileAuthModal: React.FC<MobileAuthModalProps> = ({
         return;
       }
     } else {
-      const reserved = RESERVED_ACCOUNTS[lowerId];
-      if (reserved) {
-        if (pass !== reserved.password) {
+      if (isReservedUsername(lowerId)) {
+        const reserved = authenticateReservedAccount(lowerId, pass);
+        if (!reserved) {
           setErrorMsg('Invalid username or password.');
           return;
         }

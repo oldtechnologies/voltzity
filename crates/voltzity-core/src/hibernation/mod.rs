@@ -79,9 +79,18 @@ impl HibernationManager {
 
     /// Resumes a previously frozen process.
     ///
-    /// @param pid Operating system process ID.
-    /// @return Ok(()) on successful resumption.
+    /// # Arguments
+    /// * `pid` - Operating system process ID.
+    ///
+    /// # Errors
+    /// Returns [`VoltzError::ProcessHibernation`] if `pid <= 1` or resumption fails.
     pub fn wake_process(&self, pid: u32) -> VoltzResult<()> {
+        if pid <= 1 {
+            return Err(VoltzError::ProcessHibernation {
+                pid,
+                reason: "Refusing to resume protected kernel or init PID (<= 1)".to_string(),
+            });
+        }
         self.controller.resume(pid)
     }
 

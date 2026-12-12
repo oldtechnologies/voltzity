@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Check, Crown, Sparkles } from 'lucide-react';
 import { VoltLogo } from './VoltLogo';
@@ -26,14 +26,27 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
   onClose,
   onSubscribe,
 }) => {
-  /** Selected billing period: monthly or annual */
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
+  const [billingCycle, setBillingCycle] = React.useState<'monthly' | 'annual'>('monthly');
 
-  if (!isOpen) return null;
+  // Close on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {isOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Voltzity Pro Subscription"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
         {/* Backdrop overlay */}
         <motion.div
           initial={{ opacity: 0 }}
@@ -53,6 +66,8 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
         >
           {/* Close button */}
           <button
+            type="button"
+            aria-label="Close modal"
             onClick={onClose}
             className="absolute top-4 right-4 p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
           >
@@ -95,7 +110,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
                 }`}
               >
                 <span>Annual ($9.99/yr)</span>
-                <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 font-bold">
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 font-bold">
                   SAVE 16%
                 </span>
               </button>
@@ -148,6 +163,7 @@ export const SubscriptionModal: React.FC<SubscriptionModalProps> = ({
           </div>
         </motion.div>
       </div>
+      )}
     </AnimatePresence>
   );
 };

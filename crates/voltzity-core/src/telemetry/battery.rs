@@ -89,13 +89,12 @@ pub fn parse_battery_info(ioreg_out: &str, pmset_out: &str) -> BatterySnapshot {
 
     if !snapshot.is_ac_powered || is_discharging {
         snapshot.is_charging = false;
-    } else if (pmset_out.contains("; charging") || pmset_out.contains(" charging;") || (pmset_out.contains("charging") && !is_discharging))
-        || ioreg_out.contains("\"IsCharging\" = 1")
-        || ioreg_out.contains("\"IsCharging\" = Yes")
-    {
-        snapshot.is_charging = true;
     } else {
-        snapshot.is_charging = false;
+        snapshot.is_charging = (pmset_out.contains("; charging")
+            || pmset_out.contains(" charging;")
+            || (pmset_out.contains("charging") && !is_discharging))
+            || ioreg_out.contains("\"IsCharging\" = 1")
+            || ioreg_out.contains("\"IsCharging\" = Yes");
     }
 
     // Extract Cycle Count

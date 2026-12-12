@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   RESERVED_ACCOUNTS,
+  authenticateReservedAccount,
   validateUsername,
   generateSevenCharHash,
   formatDeviceIdentifier,
@@ -8,18 +9,17 @@ import {
 } from '../src/auth/reservedAccounts';
 
 describe('Reserved Accounts & Policy Validation', () => {
-  it('contains the exact 4 reserved accounts with matching credentials and roles', () => {
-    expect(RESERVED_ACCOUNTS.admin.password).toBe('admin');
+  it('contains the exact 4 reserved accounts with matching roles and dev authentication', () => {
     expect(RESERVED_ACCOUNTS.admin.role).toBe('admin');
-
-    expect(RESERVED_ACCOUNTS.user.password).toBe('user');
     expect(RESERVED_ACCOUNTS.user.role).toBe('free');
-
-    expect(RESERVED_ACCOUNTS.root.password).toBe('root');
     expect(RESERVED_ACCOUNTS.root.role).toBe('developer');
-
-    expect(RESERVED_ACCOUNTS.prod.password).toBe('prod');
     expect(RESERVED_ACCOUNTS.prod.role).toBe('pro');
+
+    expect(authenticateReservedAccount('admin', 'admin')?.role).toBe('admin');
+    expect(authenticateReservedAccount('user', 'user')?.role).toBe('free');
+    expect(authenticateReservedAccount('root', 'root')?.role).toBe('developer');
+    expect(authenticateReservedAccount('prod', 'prod')?.role).toBe('pro');
+    expect(authenticateReservedAccount('admin', 'wrong')).toBeNull();
   });
 
   it('validates username lengths strictly between 4 and 7 characters', () => {

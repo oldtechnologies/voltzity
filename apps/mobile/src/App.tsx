@@ -12,7 +12,7 @@ import { MobileBrowserView } from './views/MobileBrowserView';
 import { MobileProfileModal, MobileUserProfile } from './components/MobileProfileModal';
 import { MobileAuthModal } from './components/MobileAuthModal';
 import { MobileSyncProvider } from './context/MobileSyncContext';
-import { VoltLogo } from '@voltzity/ui';
+import { VoltLogo, SubscriptionModal } from '@voltzity/ui';
 import {
   Gauge,
   Cpu,
@@ -82,6 +82,8 @@ const MobileAppContent: React.FC = () => {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState<boolean>(false);
   /** Authentication modal visibility state */
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  /** Pro subscription modal visibility state */
+  const [isSubscriptionModalOpen, setIsSubscriptionModalOpen] = useState<boolean>(false);
 
   /** Authenticated user profile state (persisted in localStorage or default guest) */
   const [user, setUser] = useState<MobileUserProfile>(() => {
@@ -109,6 +111,24 @@ const MobileAppContent: React.FC = () => {
       localStorage.setItem('voltzity_user_profile', JSON.stringify(updated));
     } catch {
       // Storage unavailable fallback
+    }
+  };
+
+  /** Whether the active mobile user holds Pro entitlement */
+  const isPro: boolean =
+    user.role === 'pro' || user.role === 'developer' || user.role === 'admin';
+
+  /**
+   * Opens the appropriate upgrade gate: Login modal for guest users,
+   * or Subscription modal for signed-in free users.
+   *
+   * @returns void
+   */
+  const handleProUpgrade = (): void => {
+    if (user.provider === 'guest' || user.uid === 'guest_mobile') {
+      setIsAuthModalOpen(true);
+    } else {
+      setIsSubscriptionModalOpen(true);
     }
   };
 
@@ -369,16 +389,15 @@ const MobileAppContent: React.FC = () => {
               {smartTab === 'autopilot' && (
                 <MobileAutoPilotView
                   role={user.role}
-                  onUpgrade={() => {
-                    if (user.provider === 'guest' || user.uid === 'guest_mobile') {
-                      setIsAuthModalOpen(true);
-                    } else {
-                      setActiveTab('settings');
-                    }
-                  }}
+                  onUpgrade={handleProUpgrade}
                 />
               )}
-              {smartTab === 'phone' && <RemoteControlView />}
+              {smartTab === 'phone' && (
+                <RemoteControlView
+                  isPro={isPro}
+                  onUpgrade={handleProUpgrade}
+                />
+              )}
             </>
           )}
 
@@ -483,6 +502,22 @@ const MobileAppContent: React.FC = () => {
         onOpenSignIn={() => setIsAuthModalOpen(true)}
         onUpdateUsername={handleUpdateUsername}
         onSignOut={handleSignOut}
+      />
+
+      {/* Pro Subscription Modal ($0.99/mo or $9.99/yr) */}
+      <SubscriptionModal
+        isOpen={isSubscriptionModalOpen}
+        onClose={() => setIsSubscriptionModalOpen(false)}
+        onSubscribe={() => {
+          const isGuestUser = user.provider === 'guest' || user.uid === 'guest_mobile';
+          if (isGuestUser) {
+            setIsSubscriptionModalOpen(false);
+            setIsAuthModalOpen(true);
+          } else {
+            handleChangeRole('pro');
+            setIsSubscriptionModalOpen(false);
+          }
+        }}
       />
 
       {/* Authentication Modal */}

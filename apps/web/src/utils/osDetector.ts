@@ -33,7 +33,7 @@ export interface OsDownloadInfo {
  */
 export function detectOs(
   userAgent: string = typeof navigator !== 'undefined' ? navigator.userAgent : '',
-  platform: string = typeof navigator !== 'undefined' ? (navigator as any).platform || '' : ''
+  platform: string = typeof navigator !== 'undefined' ? navigator.platform || '' : ''
 ): OsDownloadInfo {
   const ua = userAgent.toLowerCase();
   const plat = platform.toLowerCase();
@@ -65,7 +65,7 @@ export function detectOs(
     const isArm =
       ua.includes('arm64') ||
       ua.includes('aarch64') ||
-      (typeof navigator !== 'undefined' && (navigator as any).maxTouchPoints > 0 && plat === 'macintel');
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && plat === 'macintel');
 
     if (isArm) {
       return {

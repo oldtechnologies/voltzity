@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 /**
  * Supported UI color scheme modes.
@@ -51,9 +51,13 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   /** Currently selected theme mode preference. */
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem(storageKey);
-      if (stored === 'light' || stored === 'dark' || stored === 'system') {
-        return stored;
+      try {
+        const stored = localStorage.getItem(storageKey);
+        if (stored === 'light' || stored === 'dark' || stored === 'system') {
+          return stored;
+        }
+      } catch {
+        // Ignore restricted storage environments
       }
     }
     return defaultTheme;
@@ -98,18 +102,29 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   }, [theme]);
 
   /** Updates theme state and synchronizes with localStorage. */
-  const setTheme = (newTheme: ThemeMode) => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(storageKey, newTheme);
-    }
-    setThemeState(newTheme);
-  };
+  const setTheme = useCallback(
+    (newTheme: ThemeMode) => {
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(storageKey, newTheme);
+        } catch {
+          // Ignore restricted storage environments
+        }
+      }
+      setThemeState(newTheme);
+    },
+    [storageKey]
+  );
 
-  const contextValue = useMemo<ThemeContextValue>(() => ({
-    theme,
-    resolvedTheme,
-    setTheme,
-  }), [theme, resolvedTheme]);
+  /** Memoized theme context value. */
+  const contextValue = useMemo<ThemeContextValue>(
+    () => ({
+      theme,
+      resolvedTheme,
+      setTheme,
+    }),
+    [theme, resolvedTheme, setTheme]
+  );
 
   return (
     <ThemeContext.Provider value={contextValue}>
@@ -120,9 +135,9 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
 
 /**
  * Custom hook to access the current Voltzity theme and toggle functions.
+ * Falls back to a safe default `'system'` / `'dark'` context when used outside a [`ThemeProvider`].
  *
  * @returns Active [`ThemeContextValue`].
- * @throws Error if used outside a [`ThemeProvider`].
  */
 export const useTheme = (): ThemeContextValue => {
   const context = useContext(ThemeContext);

@@ -90,6 +90,19 @@ export const MobileAutoPilotView: React.FC<MobileAutoPilotViewProps> = ({
   ]);
 
   /**
+   * Intercepts any interaction inside Auto-Pilot when locked behind Pro.
+   *
+   * @param e - Mouse click event.
+   * @returns void
+   */
+  const handleLockedInteraction = (e: React.MouseEvent): void => {
+    if (!isLocked) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (onUpgrade) onUpgrade();
+  };
+
+  /**
    * Toggles individual rule enabled state with Pro lock guard.
    *
    * @param id - Rule identifier to toggle.
@@ -146,6 +159,10 @@ export const MobileAutoPilotView: React.FC<MobileAutoPilotViewProps> = ({
         </div>
       )}
 
+      <div
+        onClickCapture={handleLockedInteraction}
+        className={`space-y-4 ${isLocked ? 'cursor-pointer select-none' : ''}`}
+      >
       {/* Master Auto-Pilot Engine Banner */}
       <GlassCard className="p-4">
         <div className="flex items-center justify-between">
@@ -276,6 +293,7 @@ export const MobileAutoPilotView: React.FC<MobileAutoPilotViewProps> = ({
             </div>
           </GlassCard>
         ))}
+      </div>
       </div>
     </div>
   );

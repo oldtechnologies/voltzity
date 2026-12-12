@@ -1,14 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { GlassCard } from '@voltzity/ui';
-import { GitBranch, ShieldCheck, Tag, DownloadCloud } from 'lucide-react';
+import { GlassCard, Logger } from '@voltzity/ui';
+import { GitBranch, Tag } from 'lucide-react';
 
+/**
+ * Displays the latest GitHub release version, publish date, and SHA-256 verification checksums.
+ *
+ * @returns Release stats and checksum verification card.
+ */
 export const GitHubReleaseStats: React.FC = () => {
+  /** Active release tag fetched from GitHub API. */
   const [version, setVersion] = useState('v1.0.0');
+  /** Human-readable release publish date. */
   const [releaseDate, setReleaseDate] = useState('November 2026');
 
   useEffect(() => {
-    // Attempt fetching live release from GitHub API with graceful fallback
-    fetch('https://api.github.com/repos/voltzity/voltzity/releases/latest')
+    const controller = new AbortController();
+
+    fetch('https://api.github.com/repos/voltzity/voltzity/releases/latest', {
+      signal: controller.signal,
+    })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && data.tag_name) {
@@ -18,9 +28,13 @@ export const GitHubReleaseStats: React.FC = () => {
           }
         }
       })
-      .catch(() => {
-        // Fallback to static defaults
+      .catch((err) => {
+        if ((err as { name?: string })?.name !== 'AbortError') {
+          Logger.warn('GitHubReleaseStats', `Release fetch failed: ${String(err)}`);
+        }
       });
+
+    return () => controller.abort();
   }, []);
 
   return (

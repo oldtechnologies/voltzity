@@ -153,34 +153,36 @@ export const MemoryView: React.FC<MemoryViewProps> = ({ isActive = true }) => {
   /** Master Fix action: purges dirty caches and compacts RAM for selected targets */
   const handleInstantFix = async () => {
     const selected = memoryTargets.filter((t) => t.selected);
-    if (selected.length === 0) return;
-
-    setIsPurging(true);
-    try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('trim_memory_cache');
-      await invoke('trash_items', { paths: [], dryRun: false });
-      await invoke('record_optimization_action', {
-        action: 'Purge Memory Targets',
-        target: `${selected.length} kernel targets`,
-        freedBytes: selected.reduce((acc, t) => acc + t.estimatedBytes, 0),
-      });
-    } catch {}
+    if (selected.length === 0 || isPurging) return;
 
     const selectedBytes = selected.reduce((acc, t) => acc + t.estimatedBytes, 0);
     const freedGb = (selectedBytes / (1024 ** 3)).toFixed(1);
 
-    setTimeout(() => {
+    setIsPurging(true);
+    try {
+      const { voltzService } = await import('../services/tauri/voltzService');
+      await voltzService.trimMemoryCache();
+      await voltzService.recordOptimizationAction(
+        'Purge Memory Targets',
+        `${selected.length} kernel targets`,
+        selectedBytes
+      );
+
       setPressure((prev) => Math.max(34, prev - Math.round(selected.length * 6.5)));
       setMemoryMetrics((prev) => ({
         ...prev,
         usedBytes: Math.max(prev.totalBytes * 0.35, prev.usedBytes - selectedBytes),
         reclaimableBytes: Math.max(300 * 1024 * 1024, prev.reclaimableBytes - selectedBytes),
       }));
-      setIsPurging(false);
       setShowNotification(`Memory fix complete! Reclaimed ${freedGb} GB across ${selected.length} targets.`);
       setTimeout(() => setShowNotification(null), 3500);
-    }, 1000);
+    } catch (err) {
+      Logger.warn('MemoryView', `Memory purge failed: ${String(err)}`);
+      setShowNotification(`Memory purge failed: ${String(err)}`);
+      setTimeout(() => setShowNotification(null), 3500);
+    } finally {
+      setIsPurging(false);
+    }
   };
 
   const selectedTargetsCount = memoryTargets.filter((t) => t.selected).length;

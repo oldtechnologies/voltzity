@@ -1,39 +1,31 @@
 /**
  * @file reservedAccounts.ts
- * Registry of reserved system accounts, strict username format validation (4-7 alphanumeric),
- * and composite device identifier generation with 7-character alphanumeric hash suffix.
+ * Registry of reserved system account metadata, strict username format validation (4-7 alphanumeric),
+ * and cryptographic composite device identifier generation.
  */
 
 /**
- * Model representing a pre-configured reserved system account.
+ * Model representing a pre-configured reserved system account (without plaintext credentials).
  */
 export interface ReservedAccount {
-  /** Reserved username handle (strictly 4-7 alphanumeric characters) */
+  /** Reserved username handle (strictly 4-7 alphanumeric characters). */
   username: string;
-  /** Fixed authentication password / credential */
-  password: string;
-  /** Display name */
+  /** Display name. */
   name: string;
-  /** Primary contact email address */
+  /** Primary contact email address. */
   email: string;
-  /** Assigned entitlement role */
+  /** Assigned entitlement role. */
   role: 'free' | 'pro' | 'developer' | 'admin';
-  /** Account tier description */
+  /** Account tier description. */
   description: string;
 }
 
 /**
- * Registry of reserved accounts ready for local authentication and Firebase schema import.
- * Rules:
- * - admin / admin -> ADMIN
- * - user / user -> FREE
- * - root / root -> DEVELOPER
- * - prod / prod -> PRO
+ * Registry of reserved system account metadata.
  */
 export const RESERVED_ACCOUNTS: Record<string, ReservedAccount> = {
   admin: {
     username: 'admin',
-    password: 'admin',
     name: 'Administrator',
     email: 'admin@voltzity.com',
     role: 'admin',
@@ -41,7 +33,6 @@ export const RESERVED_ACCOUNTS: Record<string, ReservedAccount> = {
   },
   user: {
     username: 'user',
-    password: 'user',
     name: 'Standard User',
     email: 'user@voltzity.com',
     role: 'free',
@@ -49,7 +40,6 @@ export const RESERVED_ACCOUNTS: Record<string, ReservedAccount> = {
   },
   root: {
     username: 'root',
-    password: 'root',
     name: 'Core Developer',
     email: 'root@voltzity.com',
     role: 'developer',
@@ -57,7 +47,6 @@ export const RESERVED_ACCOUNTS: Record<string, ReservedAccount> = {
   },
   prod: {
     username: 'prod',
-    password: 'prod',
     name: 'Pro Subscriber',
     email: 'prod@voltzity.com',
     role: 'pro',
@@ -66,22 +55,50 @@ export const RESERVED_ACCOUNTS: Record<string, ReservedAccount> = {
 };
 
 /**
+ * Authenticates a reserved account in local development or test environments only.
+ * Returns `null` in production builds or when credentials do not match.
+ *
+ * @param username - Candidate username handle.
+ * @param password - Candidate password string.
+ * @returns Matching {@link ReservedAccount} or `null`.
+ */
+export function authenticateReservedAccount(
+  username: string,
+  password: string
+): ReservedAccount | null {
+  const isDevOrTest =
+    (typeof import.meta !== 'undefined' &&
+      (import.meta as { env?: { DEV?: boolean } }).env?.DEV === true) ||
+    (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test');
+
+  if (!isDevOrTest) {
+    return null;
+  }
+
+  const normalized = username.trim().toLowerCase();
+  const account = RESERVED_ACCOUNTS[normalized];
+  if (!account) {
+    return null;
+  }
+
+  // In local dev/test sandbox mode, reserved handles match their canonical handle as passphrase.
+  return password === account.username ? account : null;
+}
+
+/**
  * Username validation result contract.
  */
 export interface UsernameValidationResult {
-  /** Whether the username satisfies all constraints */
+  /** Whether the username satisfies all constraints. */
   valid: boolean;
-  /** Cleaned sanitized username */
+  /** Cleaned sanitized username. */
   sanitized: string;
-  /** Explanatory error message if validation fails */
+  /** Explanatory error message if validation fails. */
   error?: string;
 }
 
-/** Strict alphanumeric pattern for usernames: strictly 4 to 7 characters, no symbols */
+/** Strict alphanumeric pattern for usernames: strictly 4 to 7 characters, no symbols. */
 export const USERNAME_REGEX: RegExp = /^[a-zA-Z0-9]{4,7}$/;
-
-/** Strict alphanumeric pattern for custom device name prefix: 1 to 7 characters */
-export const DEVICE_NAME_REGEX: RegExp = /^[a-zA-Z0-9]{1,7}$/;
 
 /**
  * Validates a username according to strict Voltzity policy:
@@ -89,7 +106,7 @@ export const DEVICE_NAME_REGEX: RegExp = /^[a-zA-Z0-9]{1,7}$/;
  * 2. Strictly alphanumeric characters (no symbols, dashes, underscores, spaces).
  *
  * @param username - The candidate username handle.
- * @returns UsernameValidationResult with validation status and error explanation.
+ * @returns {@link UsernameValidationResult} with validation status and error explanation.
  */
 export function validateUsername(username: string): UsernameValidationResult {
   const sanitized: string = username.trim().toLowerCase();
@@ -107,7 +124,11 @@ export function validateUsername(username: string): UsernameValidationResult {
   }
 
   if (!USERNAME_REGEX.test(sanitized)) {
-    return { valid: false, sanitized, error: 'Username must contain alphanumeric characters only (no symbols).' };
+    return {
+      valid: false,
+      sanitized,
+      error: 'Username must contain alphanumeric characters only (no symbols).',
+    };
   }
 
   return { valid: true, sanitized };
@@ -115,7 +136,6 @@ export function validateUsername(username: string): UsernameValidationResult {
 
 /**
  * Checks if a candidate username is one of the reserved system accounts.
- * Reserved accounts are guarded for Firebase migration and prohibited from public sign-in/up.
  *
  * @param username - The candidate username handle.
  * @returns Boolean indicating if the handle is reserved.
@@ -125,31 +145,36 @@ export function isReservedUsername(username: string): boolean {
 }
 
 /**
- * Generates a random 7-character uppercase alphanumeric hash string.
+ * Generates a cryptographically random 7-character uppercase alphanumeric hash string.
  *
- * @returns 7-character alphanumeric string (e.g., "9K2F7AC").
+ * @returns 7-character alphanumeric string (e.g., `"9K2F7AC"`).
  */
 export function generateSevenCharHash(): string {
-  const chars: string = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  let hash: string = '';
+  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const bytes = new Uint8Array(7);
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+
+  let hash = '';
   for (let i = 0; i < 7; i++) {
-    const randomIndex: number = Math.floor(Math.random() * chars.length);
-    hash += chars.charAt(randomIndex);
+    hash += chars.charAt(bytes[i] % chars.length);
   }
   return hash;
 }
 
 /**
- * Formats a composite device identifier per requirement:
- * A 1-7 letter alphanumeric device name, followed by a hyphen, followed by a 7-character alphanumeric hash.
- * Example: "PIXEL88-9K2F7AC" or "MACBOOK-B4X1M8Q".
+ * Formats a composite device identifier: `<NAME>-<7-CHAR-HASH>`.
  *
  * @param rawName - User-provided custom device name.
  * @param existingHash - Optional existing 7-character hash to preserve device continuity.
- * @returns Composite device identifier string `<NAME>-<7-CHAR-HASH>`.
+ * @returns Composite device identifier string.
  */
 export function formatDeviceIdentifier(rawName: string, existingHash?: string): string {
-  // Sanitize name: remove symbols, take first 7 alphanumeric characters, uppercase
   const cleaned: string = rawName.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7);
   const namePrefix: string = cleaned.length > 0 ? cleaned : 'DEVICE';
   const hashSuffix: string =

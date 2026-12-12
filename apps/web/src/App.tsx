@@ -3,20 +3,23 @@ import { HeroSection } from './components/HeroSection';
 import { InteractiveDemoHud } from './components/InteractiveDemoHud';
 import { PricingTable } from './components/PricingTable';
 import { GitHubReleaseStats } from './components/GitHubReleaseStats';
-import { useTheme } from '@voltzity/ui';
+import { useTheme, VoltLogo } from '@voltzity/ui';
 import { Sun, Moon, Github } from 'lucide-react';
 
+/**
+ * Root Voltzity web landing page component.
+ *
+ * @returns Full-page landing layout with hero, interactive demo, pricing, and release stats.
+ */
 export const App: React.FC = () => {
-  const { theme, resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
 
   return (
     <div className="min-h-screen bg-[#06080a] text-slate-100 flex flex-col font-sans selection:bg-volt-400 selection:text-black">
       {/* Top Navigation */}
       <header className="fixed top-0 inset-x-0 z-50 px-6 py-4 bg-black/40 backdrop-blur-xl border-b border-white/10 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-volt-400 flex items-center justify-center font-black text-black shadow-volt">
-            V
-          </div>
+          <VoltLogo size={32} withGlow />
           <span className="font-extrabold text-base tracking-wider text-white">VOLTZITY</span>
         </div>
 
@@ -59,8 +62,8 @@ export const App: React.FC = () => {
         <div className="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-center gap-4">
           <div>© 2026 Voltzity (voltzity.com). Built with Rust & Tauri v2. All rights reserved.</div>
           <div className="flex items-center gap-4">
-            <a href="https://github.com/voltzity/voltzity" className="hover:text-white transition-colors">GitHub</a>
-            <a href="https://github.com/voltzity/voltzity/releases" className="hover:text-white transition-colors">Releases</a>
+            <a href="https://github.com/voltzity/voltzity" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">GitHub</a>
+            <a href="https://github.com/voltzity/voltzity/releases" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Releases</a>
             <a href="#pricing" className="hover:text-white transition-colors">Pro License</a>
           </div>
         </div>

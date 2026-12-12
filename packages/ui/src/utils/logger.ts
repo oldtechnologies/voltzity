@@ -73,7 +73,9 @@ class DiagnosticLogger {
     if (this.sink) {
       try {
         this.sink(level, module, message);
-      } catch {}
+      } catch (err) {
+        console.warn('[DiagnosticLogger] Log sink failed:', err);
+      }
     }
   }
 

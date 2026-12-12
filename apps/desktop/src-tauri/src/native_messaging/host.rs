@@ -89,7 +89,8 @@ pub fn write_native_message<W: Write>(writer: &mut W, msg: &HostMessage) -> io::
     let json_bytes = serde_json::to_vec(msg)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
 
-    let length = json_bytes.len() as u32;
+    let length = u32::try_from(json_bytes.len())
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Message exceeds u32 length"))?;
     let mut length_buf = [0u8; 4];
     NativeEndian::write_u32(&mut length_buf, length);
 
@@ -99,15 +100,26 @@ pub fn write_native_message<W: Write>(writer: &mut W, msg: &HostMessage) -> io::
     Ok(())
 }
 
-/// Continuous message loop processing stdin until EOF or pipe termination.
+/// Continuous message loop processing stdin until clean EOF or returning on stream/protocol error.
 pub fn run_host_loop() -> io::Result<()> {
     let mut stdin = io::stdin();
     let mut stdout = io::stdout();
 
-    while let Ok(msg) = read_native_message(&mut stdin) {
+    loop {
+        let msg = match read_native_message(&mut stdin) {
+            Ok(msg) => msg,
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => break,
+            Err(e) => return Err(e),
+        };
+
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+
         let response = match msg {
             ExtensionMessage::Ping => HostMessage::Pong {
-                timestamp: 1731750000,
+                timestamp: now_secs,
             },
             ExtensionMessage::ReportTabs { .. } => HostMessage::Ack {
                 status: "Tabs logged".to_string(),

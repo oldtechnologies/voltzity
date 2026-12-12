@@ -6,6 +6,8 @@ import {
   Clock,
   Unlink,
   Radio,
+  Lock,
+  Crown,
 } from 'lucide-react';
 
 /**
@@ -34,12 +36,22 @@ const TIMEOUT_OPTIONS = [
 ];
 
 /**
+ * Props for the LanSyncView component.
+ */
+export interface LanSyncViewProps {
+  /** Whether the user holds an active Pro entitlement. */
+  isPro: boolean;
+  /** Callback triggered when a non-Pro user clicks any locked control. */
+  onUpgrade?: () => void;
+}
+
+/**
  * Local Wi-Fi (LAN) WebSocket sync view for mobile remote control.
  *
- * @param props - Entitlement tier indicator.
+ * @param props - Entitlement tier indicator and upgrade callback.
  * @returns Master LAN Sync view.
  */
-export const LanSyncView: React.FC<{ isPro: boolean }> = ({ isPro }) => {
+export const LanSyncView: React.FC<LanSyncViewProps> = ({ isPro, onUpgrade }) => {
   /** Active 6-digit sync PIN retrieved from core Rust state */
   const [pin, setPin] = useState<string>('Loading...');
   /** Single actively connected mobile companion device */
@@ -50,13 +62,21 @@ export const LanSyncView: React.FC<{ isPro: boolean }> = ({ isPro }) => {
   const [currentEpoch, setCurrentEpoch] = useState<number>(Math.floor(Date.now() / 1000));
 
   useEffect(() => {
-    /** Loads active PIN and timeout preset from Tauri backend */
+    if (!isPro) {
+      setPin('••• •••');
+      setConnectedDevice(null);
+      return;
+    }
+
+    /** Loads active PIN and timeout preset from Tauri backend in parallel */
     const loadSyncConfig = async (): Promise<void> => {
       try {
-        const { invoke } = await import('@tauri-apps/api/core');
-        const activePin = await invoke<string>('get_lan_pairing_pin');
+        const { voltzService } = await import('../services/tauri/voltzService');
+        const [activePin, activeTimeout] = await Promise.all([
+          voltzService.getLanPairingPin(),
+          voltzService.getLanTimeoutPreset(),
+        ]);
         setPin(activePin);
-        const activeTimeout = await invoke<number>('get_lan_timeout_preset');
         if (activeTimeout) {
           setTimeoutPreset(activeTimeout);
         }
@@ -67,10 +87,12 @@ export const LanSyncView: React.FC<{ isPro: boolean }> = ({ isPro }) => {
     };
 
     loadSyncConfig();
-  }, []);
+  }, [isPro]);
 
   // Poll for live connected device state and update current time every 2 seconds
   useEffect(() => {
+    if (!isPro) return;
+
     let isMounted = true;
     const interval = setInterval(async () => {
       setCurrentEpoch(Math.floor(Date.now() / 1000));
@@ -89,7 +111,20 @@ export const LanSyncView: React.FC<{ isPro: boolean }> = ({ isPro }) => {
       isMounted = false;
       clearInterval(interval);
     };
-  }, []);
+  }, [isPro]);
+
+  /**
+   * Intercepts any interaction inside the sync surface when the feature is locked.
+   *
+   * @param e - Mouse click event.
+   * @returns void
+   */
+  const handleLockedInteraction = (e: React.MouseEvent): void => {
+    if (isPro) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (onUpgrade) onUpgrade();
+  };
 
   /**
    * Refreshes the pairing PIN through the Tauri core backend.
@@ -97,6 +132,10 @@ export const LanSyncView: React.FC<{ isPro: boolean }> = ({ isPro }) => {
    * @returns Promise<void>
    */
   const handleRefreshPin = async (): Promise<void> => {
+    if (!isPro) {
+      if (onUpgrade) onUpgrade();
+      return;
+    }
     try {
       const { invoke } = await import('@tauri-apps/api/core');
       const newPin = await invoke<string>('refresh_lan_pairing_pin');
@@ -114,6 +153,10 @@ export const LanSyncView: React.FC<{ isPro: boolean }> = ({ isPro }) => {
    * @returns Promise<void>
    */
   const handleTimeoutChange = async (secs: number): Promise<void> => {
+    if (!isPro) {
+      if (onUpgrade) onUpgrade();
+      return;
+    }
     setTimeoutPreset(secs);
     try {
       const { invoke } = await import('@tauri-apps/api/core');
@@ -129,6 +172,10 @@ export const LanSyncView: React.FC<{ isPro: boolean }> = ({ isPro }) => {
    * @returns Promise<void>
    */
   const handleDisconnect = async (): Promise<void> => {
+    if (!isPro) {
+      if (onUpgrade) onUpgrade();
+      return;
+    }
     try {
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('disconnect_mobile_device');
@@ -157,15 +204,48 @@ export const LanSyncView: React.FC<{ isPro: boolean }> = ({ isPro }) => {
 
   return (
     <div className="space-y-6">
-      <GlassCard className="p-6">
+      {/* Free / Guest Tier Lock Banner */}
+      {!isPro && (
+        <div
+          onClick={handleLockedInteraction}
+          className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/20 dark:border-volt-400/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer"
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:bg-volt-400/20 dark:text-volt-400">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <span>Mobile Sync is PRO Only</span>
+                <Crown className="w-4 h-4 text-amber-500 fill-current" />
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Pair your phone over LAN to remotely purge RAM and sleep tabs. Available for just $0.99/month.
+              </p>
+            </div>
+          </div>
+          {onUpgrade && (
+            <button
+              type="button"
+              onClick={handleLockedInteraction}
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-volt-400 dark:hover:bg-volt-300 text-white dark:text-obsidian-950 text-xs font-bold transition-all shadow-md shrink-0 cursor-pointer"
+            >
+              Unlock PRO
+            </button>
+          )}
+        </div>
+      )}
+
+      <div onClickCapture={handleLockedInteraction} className={!isPro ? 'cursor-pointer select-none' : undefined}>
+      <GlassCard className={`p-6 ${!isPro ? 'opacity-75' : ''}`}>
         <div className="flex justify-between items-center pb-4 border-b border-slate-200 dark:border-white/10 mb-6">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Smartphone className="w-5 h-5 text-emerald-600 dark:text-volt-400" />
               Mobile Sync & Remote Control
               {!isPro && (
-                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-emerald-500/10 dark:bg-volt-400/20 text-emerald-700 dark:text-volt-400 border border-emerald-500/20 dark:border-volt-400/30">
-                  PRO Only
+                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-emerald-500/10 dark:bg-volt-400/20 text-emerald-700 dark:text-volt-400 border border-emerald-500/20 dark:border-volt-400/30 flex items-center gap-1">
+                  <Lock className="w-2.5 h-2.5" /> PRO Only
                 </span>
               )}
             </h3>
@@ -304,6 +384,7 @@ export const LanSyncView: React.FC<{ isPro: boolean }> = ({ isPro }) => {
           </div>
         </div>
       </GlassCard>
+      </div>
     </div>
   );
 };

@@ -26,23 +26,28 @@
   --voltz-surface-hover: rgba(255, 255, 255, 0.05);
 }
 
-/* Base Body Surface & Viewport Boundary Controls */
+/* Base Body Surface */
 html,
 body {
+  background-color: var(--voltz-bg-primary);
+  color: var(--voltz-text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Desktop/Mobile App Shell Viewport Boundary Controls (opt-in so web landing page scrolls normally) */
+html.voltz-desktop-shell,
+body.voltz-desktop-shell {
   overscroll-behavior: none !important;
   overflow: hidden !important;
   height: 100% !important;
   width: 100% !important;
   position: fixed !important;
   inset: 0 !important;
-  background-color: var(--voltz-bg-primary);
-  color: var(--voltz-text-primary);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   user-select: none;
   -webkit-user-select: none;
 }
 
-#root {
+.voltz-desktop-shell #root {
   height: 100% !important;
   width: 100% !important;
   overflow: hidden !important;

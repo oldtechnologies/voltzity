@@ -85,6 +85,17 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
     'PayPal Account',
   ];
 
+  /** Timer ref for delayed save dismissal cleanup. */
+  const saveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
+
   /** Handles form submission and triggers parent callback */
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,7 +105,11 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
       paymentMethod: payment,
     });
     setIsSaved(true);
-    setTimeout(() => {
+    if (saveTimerRef.current !== null) {
+      clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
       setIsSaved(false);
       onClose();
     }, 500);
@@ -102,6 +117,9 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Manage Subscription"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xl animate-fade-in select-none"
       onWheel={(e) => e.stopPropagation()}
     >
@@ -197,7 +215,7 @@ export const EditSubscriptionModal: React.FC<EditSubscriptionModalProps> = ({
               >
                 <div className="font-bold flex items-center justify-between">
                   <span>Annual</span>
-                  <span className="text-[9px] uppercase px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 font-mono">
+                  <span className="text-[9px] uppercase px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 font-mono">
                     Save 16%
                   </span>
                 </div>

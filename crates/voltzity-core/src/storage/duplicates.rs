@@ -29,18 +29,25 @@ pub struct DuplicateGroup {
     pub recoverable_bytes: u64,
 }
 
-/// Computes the BLAKE3 hash of the first 64 KB of a file.
+/// Computes the BLAKE3 hash of up to the first 64 KB of a file.
 ///
-/// @param path Target file path.
-/// @return Hex encoded partial hash.
+/// Loops on `read` until either `HEADER_CHUNK_SIZE` bytes are read or EOF is reached.
 fn compute_header_hash(path: &Path) -> std::io::Result<String> {
     let file = File::open(path)?;
     let mut reader = BufReader::new(file);
-    let mut buffer = vec![0u8; HEADER_CHUNK_SIZE];
-    let bytes_read = reader.read(&mut buffer)?;
+    let mut buffer = [0u8; HEADER_CHUNK_SIZE];
+    let mut total_read = 0;
+
+    while total_read < HEADER_CHUNK_SIZE {
+        let count = reader.read(&mut buffer[total_read..])?;
+        if count == 0 {
+            break;
+        }
+        total_read += count;
+    }
 
     let mut hasher = blake3::Hasher::new();
-    hasher.update(&buffer[..bytes_read]);
+    hasher.update(&buffer[..total_read]);
     Ok(hasher.finalize().to_hex().to_string())
 }
 
@@ -89,15 +96,9 @@ pub fn scan_duplicates<P: AsRef<Path>>(
         }
     }
 
-    // Filter out size buckets with only 1 file
-    let candidate_buckets: Vec<(u64, Vec<PathBuf>)> = size_buckets
-        .into_iter()
-        .filter(|(_, files)| files.len() > 1)
-        .collect();
-
-    // Stage 2: Partition by 64 KB header hash
+    // Stage 2: Partition multi-file size buckets directly by 64 KB header hash
     let mut header_buckets: HashMap<(u64, String), Vec<PathBuf>> = HashMap::new();
-    for (size, files) in candidate_buckets {
+    for (size, files) in size_buckets.into_iter().filter(|(_, files)| files.len() > 1) {
         for file in files {
             if let Ok(header_hash) = compute_header_hash(&file) {
                 header_buckets

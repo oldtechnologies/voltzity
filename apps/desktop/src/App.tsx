@@ -98,6 +98,21 @@ export const App: React.FC = () => {
   const currentRole = user?.role || 'free';
   const isPro = currentRole === 'pro' || currentRole === 'developer' || currentRole === 'admin';
 
+  /**
+   * Opens the appropriate upgrade gate: Login modal for guest users,
+   * or Subscription modal for signed-in free users.
+   *
+   * @returns void
+   */
+  const handleProUpgrade = (): void => {
+    const isGuestUser = user?.provider === 'guest' || user?.uid === 'guest_user';
+    if (isGuestUser) {
+      setIsAuthModalOpen(true);
+    } else {
+      setIsSubscriptionModalOpen(true);
+    }
+  };
+
   // Listen for Cmd+K or Ctrl+K globally
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -132,38 +147,59 @@ export const App: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   useEffect(() => {
+    let cancelled = false;
     let unlisten: (() => void) | undefined;
+    let unlistenNavigate: (() => void) | undefined;
+
     const checkFullscreenState = async () => {
       try {
-        const { getCurrentWindow } = await import('@tauri-apps/api/window');
         const win = getCurrentWindow();
         const fs = await win.isFullscreen();
-        setIsFullscreen(fs);
+        if (!cancelled) {
+          setIsFullscreen(fs);
+        }
 
-        unlisten = await win.listen('tauri://resize', async () => {
+        const unsub = await win.listen('tauri://resize', async () => {
           try {
             const currentFs = await win.isFullscreen();
-            setIsFullscreen(currentFs);
-          } catch {}
+            if (!cancelled) {
+              setIsFullscreen(currentFs);
+            }
+          } catch {
+            // Ignore transient window query errors during resize
+          }
         });
+
+        if (cancelled) {
+          unsub();
+        } else {
+          unlisten = unsub;
+        }
       } catch {
         // Fallback for non-tauri or browser context
       }
     };
     checkFullscreenState();
 
-    let unlistenNavigate: (() => void) | undefined;
-    import('@tauri-apps/api/event').then(({ listen }) => {
-      listen<string>('navigate_view', (event) => {
-        if (event.payload) {
-          setActiveView(event.payload as any);
+    import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen<string>('navigate_view', (event) => {
+          if (event.payload && !cancelled) {
+            setActiveView(event.payload as any);
+          }
+        })
+      )
+      .then((un) => {
+        if (cancelled) {
+          un();
+        } else {
+          unlistenNavigate = un;
         }
-      }).then((un) => {
-        unlistenNavigate = un;
-      });
-    }).catch(() => {});
+      })
+      .catch(() => {});
 
     return () => {
+      cancelled = true;
       if (unlisten) unlisten();
       if (unlistenNavigate) unlistenNavigate();
     };
@@ -434,18 +470,11 @@ export const App: React.FC = () => {
           <div className={activeView === 'autopilot' ? 'flex flex-col h-full min-h-0 overflow-y-auto smooth-scroll-container' : 'hidden'}>
             <AutoPilotView
               role={currentRole}
-              onUpgrade={() => {
-                const isGuestUser = user?.provider === 'guest' || user?.uid === 'guest_user';
-                if (isGuestUser) {
-                  setIsAuthModalOpen(true);
-                } else {
-                  setIsSubscriptionModalOpen(true);
-                }
-              }}
+              onUpgrade={handleProUpgrade}
             />
           </div>
           <div className={activeView === 'sync' ? 'flex flex-col h-full min-h-0 overflow-y-auto smooth-scroll-container' : 'hidden'}>
-            <LanSyncView isPro={isPro} />
+            <LanSyncView isPro={isPro} onUpgrade={handleProUpgrade} />
           </div>
           <div className={activeView === 'settings' ? 'flex flex-col h-full min-h-0 overflow-y-auto smooth-scroll-container' : 'hidden'}>
             <SettingsView
@@ -460,14 +489,7 @@ export const App: React.FC = () => {
                   : currentRole)
               }
               isGuest={user?.provider === 'guest' || user?.uid === 'guest_user'}
-              onOpenSubscription={() => {
-                const isGuestUser = user?.provider === 'guest' || user?.uid === 'guest_user';
-                if (isGuestUser) {
-                  setIsAuthModalOpen(true);
-                } else {
-                  setIsSubscriptionModalOpen(true);
-                }
-              }}
+              onOpenSubscription={handleProUpgrade}
               onChangeRole={
                 user?.provider === 'guest' ||
                 user?.uid === 'guest_user' ||
@@ -484,6 +506,8 @@ export const App: React.FC = () => {
       <CommandPalette
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
+        isPro={isPro}
+        onUpgrade={handleProUpgrade}
         onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
         onToggleDemoPro={
           user?.provider === 'guest' ||

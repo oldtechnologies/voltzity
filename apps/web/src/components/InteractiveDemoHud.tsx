@@ -1,52 +1,47 @@
-import React, { useState } from 'react';
-import { GlassCard, GlassButton, RamGauge, SunburstChart, SunburstDataNode } from '@voltzity/ui';
-import { Zap, Play, Pause, Layers, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { GlassButton, RamGauge } from '@voltzity/ui';
+import { Zap, Play, Pause, Layers } from 'lucide-react';
 
-const demoSunburst: SunburstDataNode = {
-  name: 'Storage Root',
-  path: '/',
-  size_bytes: 120000000000,
-  is_directory: true,
-  children: [
-    {
-      name: 'Developer Bloat',
-      path: '/Projects',
-      size_bytes: 48000000000,
-      is_directory: true,
-      children: [
-        { name: 'node_modules', path: '/node_modules', size_bytes: 24000000000, is_directory: true },
-        { name: 'target/debug', path: '/target', size_bytes: 24000000000, is_directory: true },
-      ],
-    },
-    {
-      name: 'Caches & Junk',
-      path: '/Caches',
-      size_bytes: 36000000000,
-      is_directory: true,
-    },
-    {
-      name: 'Duplicate Files',
-      path: '/Duplicates',
-      size_bytes: 36000000000,
-      is_directory: true,
-    },
-  ],
-};
-
+/**
+ * Interactive browser-based simulation of the Voltzity Liquid Glass HUD.
+ *
+ * @returns Interactive RAM gauge and process hibernation demo panel.
+ */
 export const InteractiveDemoHud: React.FC = () => {
+  /** Simulated memory pressure percentage. */
   const [pressure, setPressure] = useState(74);
+  /** Whether a simulated RAM purge is currently running. */
   const [isPurging, setIsPurging] = useState(false);
+  /** Whether the simulated Chrome process is frozen. */
   const [isChromeFrozen, setIsChromeFrozen] = useState(false);
+  /** Count of simulated discarded background tabs. */
   const [discardedTabs, setDiscardedTabs] = useState(8);
+  /** Timer ref for simulated purge completion cleanup. */
+  const purgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (purgeTimerRef.current !== null) {
+        clearTimeout(purgeTimerRef.current);
+      }
+    };
+  }, []);
+
+  /** Triggers a simulated RAM purge if not already in flight. */
   const handlePurge = () => {
+    if (isPurging) return;
     setIsPurging(true);
-    setTimeout(() => {
+    if (purgeTimerRef.current !== null) {
+      clearTimeout(purgeTimerRef.current);
+    }
+    purgeTimerRef.current = setTimeout(() => {
+      purgeTimerRef.current = null;
       setPressure(42);
       setIsPurging(false);
     }, 900);
   };
 
+  /** Discards simulated background tabs and relieves memory pressure. */
   const handleDiscardTabs = () => {
     setDiscardedTabs((prev) => prev + 4);
     setPressure((prev) => Math.max(prev - 12, 35));
@@ -71,8 +66,14 @@ export const InteractiveDemoHud: React.FC = () => {
           </p>
         </div>
 
-        <GlassButton variant="volt" size="sm" icon={<Zap className="w-3.5 h-3.5" />} onClick={handlePurge}>
-          Test Purge RAM
+        <GlassButton
+          variant="volt"
+          size="sm"
+          disabled={isPurging}
+          icon={<Zap className="w-3.5 h-3.5" />}
+          onClick={handlePurge}
+        >
+          {isPurging ? 'Purging...' : 'Test Purge RAM'}
         </GlassButton>
       </div>
 

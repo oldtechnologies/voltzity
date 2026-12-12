@@ -45,4 +45,64 @@ describe('CommandPalette', () => {
     expect(customActionFn).toHaveBeenCalledTimes(1);
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
+
+  it('triggers onUpgrade instead of onSelect for proOnly action when isPro is false', () => {
+    const handleClose = vi.fn();
+    const handleUpgrade = vi.fn();
+    const proActionFn = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen={true}
+        onClose={handleClose}
+        isPro={false}
+        onUpgrade={handleUpgrade}
+        actions={[
+          {
+            id: 'pro-action',
+            title: 'Pro Only Action',
+            category: 'Testing',
+            proOnly: true,
+            onSelect: proActionFn,
+          },
+        ]}
+      />
+    );
+
+    fireEvent.click(screen.getByText('Pro Only Action'));
+
+    expect(handleUpgrade).toHaveBeenCalledTimes(1);
+    expect(proActionFn).not.toHaveBeenCalled();
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('executes proOnly action when isPro is true', () => {
+    const handleClose = vi.fn();
+    const handleUpgrade = vi.fn();
+    const proActionFn = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen={true}
+        onClose={handleClose}
+        isPro={true}
+        onUpgrade={handleUpgrade}
+        actions={[
+          {
+            id: 'pro-action',
+            title: 'Pro Only Action',
+            category: 'Testing',
+            proOnly: true,
+            onSelect: proActionFn,
+          },
+        ]}
+      />
+    );
+
+    fireEvent.click(screen.getByText('Pro Only Action'));
+
+    expect(proActionFn).toHaveBeenCalledTimes(1);
+    expect(handleUpgrade).not.toHaveBeenCalled();
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
 });

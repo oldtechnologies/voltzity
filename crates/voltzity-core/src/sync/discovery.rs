@@ -37,3 +37,28 @@ impl Default for LanServiceDescriptor {
         Self::new("Voltzity-Desktop", VOLTZITY_DEFAULT_PORT)
     }
 }
+
+/// Discovers local non-loopback IPv4 addresses available for LAN pairing.
+///
+/// Uses a non-connecting UDP socket probe to determine the primary outbound interface IP,
+/// falling back to `127.0.0.1` if no external interface is active.
+///
+/// # Returns
+/// Vector of local IPv4 address strings.
+pub fn discover_lan_host_ips() -> Vec<String> {
+    let mut ips = Vec::new();
+    if let Ok(socket) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        if socket.connect("8.8.8.8:80").is_ok() {
+            if let Ok(local_addr) = socket.local_addr() {
+                let ip_str = local_addr.ip().to_string();
+                if !ip_str.starts_with("127.") {
+                    ips.push(ip_str);
+                }
+            }
+        }
+    }
+    if ips.is_empty() {
+        ips.push("127.0.0.1".to_string());
+    }
+    ips
+}
