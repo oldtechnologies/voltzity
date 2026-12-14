@@ -17,7 +17,9 @@ use voltzity_core::storage::{
     SunburstNode, TrashResult,
 };
 use voltzity_core::sync::{discover_lan_host_ips, LanServerState};
-use voltzity_core::telemetry::{AppProcessGroup, BatterySnapshot, MemorySnapshot, TelemetryEngine};
+use voltzity_core::telemetry::{
+    AppProcessGroup, BatterySnapshot, CpuSnapshot, MemorySnapshot, NetworkSnapshot, TelemetryEngine,
+};
 
 /// Maximum sunburst recursion depth permitted over IPC to prevent stack/walk exhaustion.
 const MAX_SUNBURST_DEPTH: usize = 16;
@@ -89,6 +91,32 @@ pub fn get_memory_telemetry(state: tauri::State<AppState>) -> Result<MemorySnaps
         .map_err(|_| CommandError("Telemetry lock poisoned".to_string()))?;
     let snapshot = tele.get_memory_snapshot();
     log_perf("IPC", "get_memory_telemetry", start.elapsed().as_millis());
+    Ok(snapshot)
+}
+
+/// Captures live CPU utilization (average across all cores and per-core breakdown).
+#[tauri::command]
+pub fn get_cpu_telemetry(state: tauri::State<AppState>) -> Result<CpuSnapshot, CommandError> {
+    let start = std::time::Instant::now();
+    let mut tele = state
+        .telemetry
+        .lock()
+        .map_err(|_| CommandError("Telemetry lock poisoned".to_string()))?;
+    let snapshot = tele.get_cpu_snapshot();
+    log_perf("IPC", "get_cpu_telemetry", start.elapsed().as_millis());
+    Ok(snapshot)
+}
+
+/// Captures live network interface throughput and cumulative transfer totals.
+#[tauri::command]
+pub fn get_network_telemetry(state: tauri::State<AppState>) -> Result<NetworkSnapshot, CommandError> {
+    let start = std::time::Instant::now();
+    let mut tele = state
+        .telemetry
+        .lock()
+        .map_err(|_| CommandError("Telemetry lock poisoned".to_string()))?;
+    let snapshot = tele.get_network_snapshot();
+    log_perf("IPC", "get_network_telemetry", start.elapsed().as_millis());
     Ok(snapshot)
 }
 
@@ -445,4 +473,168 @@ pub async fn scan_detailed_junk() -> Result<Vec<DetailedJunkFolder>, CommandErro
         Ok(results)
     })
     .await?
+}
+
+/// Safety whitelist state returned to the Settings UI.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SafetyWhitelistDto {
+    /// Built-in OS/system processes that are always protected.
+    pub system_apps: Vec<String>,
+    /// User-pinned application names excluded from hibernation.
+    pub pinned_apps: Vec<String>,
+}
+
+/// Built-in system process names displayed in Settings.
+const DISPLAY_SYSTEM_APPS: &[&str] = &[
+    "WindowServer",
+    "loginwindow",
+    "Finder",
+    "Dock",
+    "Terminal",
+    "iTerm2",
+    "SystemUIServer",
+    "ControlCenter",
+];
+
+/// Resolves the persistent safety whitelist JSON path inside Application Support.
+fn whitelist_storage_path() -> Option<PathBuf> {
+    voltzity_core::utils::resolve_home_dir()
+        .ok()
+        .map(|h| h.join("Library/Application Support/Voltzity/whitelist.json"))
+}
+
+/// Loads persisted user-pinned application names from disk.
+pub fn load_persisted_whitelist() -> Vec<String> {
+    whitelist_storage_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
+        .unwrap_or_default()
+}
+
+/// Persists user-pinned application names to disk.
+fn save_persisted_whitelist(apps: &[String]) {
+    if let Some(path) = whitelist_storage_path() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_string_pretty(apps) {
+            let _ = std::fs::write(path, json);
+        }
+    }
+}
+
+/// Returns system-protected and user-pinned applications.
+#[tauri::command]
+pub fn get_safety_whitelist(state: tauri::State<AppState>) -> Result<SafetyWhitelistDto, CommandError> {
+    let whitelist = state.hibernation.whitelist();
+    Ok(SafetyWhitelistDto {
+        system_apps: DISPLAY_SYSTEM_APPS.iter().map(|s| (*s).to_string()).collect(),
+        pinned_apps: whitelist.list_pinned_apps(),
+    })
+}
+
+/// Pins a user-specified application name to the hibernation safety whitelist.
+#[tauri::command]
+pub fn add_whitelist_app(
+    app_name: String,
+    state: tauri::State<AppState>,
+) -> Result<Vec<String>, CommandError> {
+    let trimmed = app_name.trim();
+    if trimmed.is_empty() {
+        return Err(CommandError("Application name cannot be empty".to_string()));
+    }
+    let whitelist = state.hibernation.whitelist();
+    whitelist.pin_app(trimmed);
+    let pinned = whitelist.list_pinned_apps();
+    save_persisted_whitelist(&pinned);
+    Ok(pinned)
+}
+
+/// Removes a user-pinned application name from the hibernation safety whitelist.
+#[tauri::command]
+pub fn remove_whitelist_app(
+    app_name: String,
+    state: tauri::State<AppState>,
+) -> Result<Vec<String>, CommandError> {
+    let whitelist = state.hibernation.whitelist();
+    whitelist.unpin_app(app_name.trim());
+    let pinned = whitelist.list_pinned_apps();
+    save_persisted_whitelist(&pinned);
+    Ok(pinned)
+}
+
+/// Update check status returned by `check_for_updates`.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct UpdateCheckResult {
+    /// Currently running application version.
+    pub current_version: String,
+    /// Latest available release version if reachable.
+    pub latest_version: String,
+    /// Whether a newer release is available.
+    pub update_available: bool,
+    /// Optional release/installer download URL.
+    pub download_url: Option<String>,
+    /// Human-readable status summary.
+    pub message: String,
+}
+
+/// Checks GitHub Releases for a newer Voltzity Desktop version without blocking the UI thread.
+#[tauri::command]
+pub async fn check_for_updates(app_handle: tauri::AppHandle) -> Result<UpdateCheckResult, CommandError> {
+    let current_version = app_handle.package_info().version.to_string();
+    tokio::task::spawn_blocking(move || {
+        let output = std::process::Command::new("curl")
+            .args([
+                "-fsSL",
+                "--max-time",
+                "5",
+                "-H",
+                "Accept: application/vnd.github+json",
+                "https://api.github.com/repos/voltzity/voltzity/releases/latest",
+            ])
+            .output();
+
+        match output {
+            Ok(out) if out.status.success() => {
+                let body = String::from_utf8_lossy(&out.stdout);
+                if let Ok(json) = serde_json::from_str::<serde_json::Value>(&body) {
+                    let tag = json["tag_name"]
+                        .as_str()
+                        .unwrap_or(&current_version)
+                        .trim_start_matches('v')
+                        .to_string();
+                    let url = json["html_url"].as_str().map(|s| s.to_string());
+                    let is_newer = tag != current_version && !tag.is_empty();
+                    let message = if is_newer {
+                        format!("Update v{} is available (current v{}).", tag, current_version)
+                    } else {
+                        format!("You are up to date (v{}).", current_version)
+                    };
+                    return Ok(UpdateCheckResult {
+                        current_version,
+                        latest_version: tag,
+                        update_available: is_newer,
+                        download_url: url,
+                        message,
+                    });
+                }
+            }
+            _ => {}
+        }
+
+        Ok(UpdateCheckResult {
+            current_version: current_version.clone(),
+            latest_version: current_version.clone(),
+            update_available: false,
+            download_url: None,
+            message: format!("You are on v{} (no newer public release found).", current_version),
+        })
+    })
+    .await?
+}
+
+/// Restarts the running desktop application.
+#[tauri::command]
+pub fn restart_application(app_handle: tauri::AppHandle) {
+    app_handle.restart();
 }

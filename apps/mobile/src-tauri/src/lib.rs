@@ -17,7 +17,14 @@ pub fn run() {
         .manage(mobile_state)
         .invoke_handler(tauri::generate_handler![
             commands::get_mobile_telemetry,
-            commands::scan_mobile_duplicate_media
+            commands::scan_mobile_duplicate_media,
+            commands::get_cpu_telemetry,
+            commands::get_memory_telemetry,
+            commands::get_network_telemetry,
+            commands::get_process_telemetry,
+            commands::trim_memory_cache,
+            commands::scan_detailed_junk_mobile,
+            commands::trash_items,
         ])
         .run(tauri::generate_context!())
         .expect("Error while running Voltzity Mobile companion");

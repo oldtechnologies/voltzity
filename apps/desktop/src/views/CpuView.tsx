@@ -17,11 +17,11 @@ export interface CpuCoreMetric {
   /** Core index identifier (0-based) */
   id: number;
   /** Core classification */
-  type: 'Performance' | 'Efficiency';
+  type: 'Performance' | 'Efficiency' | 'Standard';
   /** Utilization percentage (0 to 100) */
   usagePercent: number;
-  /** Current frequency in GHz */
-  frequencyGhz: number;
+  /** Current frequency in GHz, or null if unavailable */
+  frequencyGhz: number | null;
 }
 
 /**
@@ -32,10 +32,10 @@ export interface CpuProcessConsumer {
   pid: number;
   /** Executable or application title */
   name: string;
-  /** Instantaneous CPU load percentage */
+  /** Instantaneous normalized CPU load percentage across all cores */
   cpuPercent: number;
-  /** Number of execution threads */
-  threads: number;
+  /** Number of child processes in the app group */
+  processCount: number;
   /** Process execution priority state */
   priority: 'High' | 'Normal' | 'Low';
   /** Whether the process is currently paused */
@@ -59,115 +59,94 @@ export interface CpuViewProps {
  * @returns Master CPU management view.
  */
 export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
-  /** Aggregate CPU usage percentage across all cores */
-  const [totalCpuUsage, setTotalCpuUsage] = useState<number>(14.2);
-  /** CPU SoC package temperature in Celsius */
-  const [temperatureCelsius, setTemperatureCelsius] = useState<number>(41.5);
-  /** Thermal pressure condition reported by kernel */
-  const [thermalState, setThermalState] = useState<'Nominal' | 'Fair' | 'Serious' | 'Critical'>('Nominal');
-  /** System cooling fan speed in RPM (0 for fanless or passive mode) */
-  const [fanSpeedRpm, setFanSpeedRpm] = useState<number>(0);
-  /** Instantaneous CPU SoC power draw in Watts */
-  const [cpuPowerWatts, setCpuPowerWatts] = useState<number>(6.4);
-
-  /** Whether the 1-click CPU optimization action is in progress */
+  /** Aggregate CPU usage percentage averaged across all logical cores */
+  const [totalCpuUsage, setTotalCpuUsage] = useState<number>(0);
+  /** Processor brand string from OS telemetry */
+  const [cpuBrand, setCpuBrand] = useState<string>('System Processor');
+  /** Physical core count from OS telemetry */
+  const [physicalCores, setPhysicalCores] = useState<number>(0);
+  /** Whether telemetry is being refreshed manually */
   const [isOptimizing, setIsOptimizing] = useState<boolean>(false);
   /** Action notification toast */
   const [notification, setNotification] = useState<string | null>(null);
 
-  /** Real-time simulated Apple Silicon cores (8 Performance + 2 Efficiency) */
-  const [cores, setCores] = useState<CpuCoreMetric[]>([
-    { id: 0, type: 'Performance', usagePercent: 22, frequencyGhz: 3.2 },
-    { id: 1, type: 'Performance', usagePercent: 18, frequencyGhz: 3.2 },
-    { id: 2, type: 'Performance', usagePercent: 12, frequencyGhz: 3.0 },
-    { id: 3, type: 'Performance', usagePercent: 8, frequencyGhz: 2.8 },
-    { id: 4, type: 'Performance', usagePercent: 24, frequencyGhz: 3.2 },
-    { id: 5, type: 'Performance', usagePercent: 14, frequencyGhz: 3.0 },
-    { id: 6, type: 'Performance', usagePercent: 10, frequencyGhz: 2.8 },
-    { id: 7, type: 'Performance', usagePercent: 6, frequencyGhz: 2.4 },
-    { id: 8, type: 'Efficiency', usagePercent: 6, frequencyGhz: 1.8 },
-    { id: 9, type: 'Efficiency', usagePercent: 4, frequencyGhz: 1.8 },
-  ]);
+  /** Real-time per-core metrics from `get_cpu_telemetry` */
+  const [cores, setCores] = useState<CpuCoreMetric[]>([]);
 
-  /** List of top CPU consumer applications */
-  const [cpuConsumers, setCpuConsumers] = useState<CpuProcessConsumer[]>([
-    { pid: 1042, name: 'Antigravity IDE', cpuPercent: 5.4, threads: 42, priority: 'Normal', isPaused: false },
-    { pid: 1420, name: 'WindowServer', cpuPercent: 3.8, threads: 18, priority: 'High', isPaused: false },
-    { pid: 1580, name: 'Safari', cpuPercent: 1.8, threads: 34, priority: 'Normal', isPaused: false },
-    { pid: 1820, name: 'Slack', cpuPercent: 1.2, threads: 28, priority: 'Low', isPaused: false },
-    { pid: 305, name: 'Finder', cpuPercent: 0.2, threads: 12, priority: 'Normal', isPaused: false },
-  ]);
+  /** List of top CPU consumer applications from `get_process_telemetry` */
+  const [cpuConsumers, setCpuConsumers] = useState<CpuProcessConsumer[]>([]);
+
+  const fetchTelemetry = React.useCallback(async () => {
+    try {
+      const { voltzService } = await import('../services/tauri/voltzService');
+      const [cpuSnap, procList] = await Promise.all([
+        voltzService.getCpuTelemetry(),
+        voltzService.getProcessTelemetry().catch(() => []),
+      ]);
+
+      const logicalCount = Math.max(1, cpuSnap.logical_core_count || cpuSnap.cores.length || 1);
+      setCpuBrand(cpuSnap.brand || 'System Processor');
+      setPhysicalCores(cpuSnap.physical_core_count || logicalCount);
+      setTotalCpuUsage(parseFloat(cpuSnap.total_usage_percent.toFixed(1)));
+
+      setCores(
+        cpuSnap.cores.map((c) => ({
+          id: c.id,
+          type: c.core_type,
+          usagePercent: Math.round(c.usage_percent),
+          frequencyGhz: c.frequency_mhz > 0 ? parseFloat((c.frequency_mhz / 1000).toFixed(2)) : null,
+        }))
+      );
+
+      if (Array.isArray(procList) && procList.length > 0) {
+        const sorted = [...procList].sort((a, b) => {
+          const cpuA = Number((a as any).total_cpu_percentage ?? (a as any).cpu_usage ?? 0);
+          const cpuB = Number((b as any).total_cpu_percentage ?? (b as any).cpu_usage ?? 0);
+          return cpuB - cpuA;
+        });
+
+        const mapped: CpuProcessConsumer[] = sorted.slice(0, 6).map((p: any) => {
+          // Normalize per-core sysinfo process CPU% by logical core count so 0-100% matches total CPU scale
+          const rawCpu = Number(p.total_cpu_percentage ?? p.cpu_usage ?? 0);
+          const normalizedCpu = parseFloat(Math.min(100, Math.max(0, rawCpu / logicalCount)).toFixed(1));
+          return {
+            pid: Number(p.primary_pid ?? p.pid ?? 0),
+            name: p.app_name || p.name || 'Application',
+            cpuPercent: normalizedCpu,
+            processCount: Number(p.process_count ?? (Array.isArray(p.pids) ? p.pids.length : 1)),
+            priority: normalizedCpu > 10 ? 'High' : 'Normal',
+            isPaused: Boolean(p.is_hibernated || p.is_suspended || p.status === 'Hibernated' || p.status === 'Stopped'),
+          };
+        });
+        setCpuConsumers(mapped);
+      }
+    } catch (err) {
+      Logger.warn('CpuView', `CPU telemetry fetch failed: ${err}`);
+    }
+  }, []);
 
   // Periodic telemetry refresh when active
   useEffect(() => {
     if (!isActive) return;
-    let isMounted = true;
-
-    const fetchTelemetry = async () => {
-      try {
-        const { invoke } = await import('@tauri-apps/api/core');
-        const procList = await invoke<any[]>('get_process_telemetry').catch(() => []);
-
-        if (isMounted && Array.isArray(procList) && procList.length > 0) {
-          const sorted = [...procList].sort((a, b) => {
-            const cpuA = Number(a.total_cpu_percentage ?? a.cpu_usage ?? 0);
-            const cpuB = Number(b.total_cpu_percentage ?? b.cpu_usage ?? 0);
-            return cpuB - cpuA;
-          });
-
-          const totalCpu = sorted.reduce((sum, p) => sum + Number(p.total_cpu_percentage ?? p.cpu_usage ?? 0), 0);
-          const computedTotal = parseFloat(Math.min(100, Math.max(5, totalCpu)).toFixed(1));
-          setTotalCpuUsage(computedTotal);
-          setCpuPowerWatts(parseFloat((3.2 + computedTotal * 0.18).toFixed(1)));
-          setThermalState(computedTotal > 75 ? 'Serious' : computedTotal > 50 ? 'Fair' : 'Nominal');
-          setFanSpeedRpm(computedTotal > 60 ? 1800 : 0);
-
-          const mapped: CpuProcessConsumer[] = sorted.slice(0, 6).map((p) => {
-            const cpu = parseFloat(Number(p.total_cpu_percentage ?? p.cpu_usage ?? 0).toFixed(1));
-            return {
-              pid: Number(p.primary_pid ?? p.pid ?? 1000),
-              name: p.app_name || p.name || 'Application',
-              cpuPercent: cpu,
-              threads: Number(p.process_count ?? 1) * 8,
-              priority: cpu > 10 ? 'High' : 'Normal',
-              isPaused: Boolean(p.is_hibernated || p.status === 'Hibernated' || p.status === 'Stopped'),
-            };
-          });
-          setCpuConsumers(mapped);
-        }
-      } catch (err) {
-        Logger.warn('CpuView', `CPU telemetry fallback invoked: ${err}`);
-      }
-
-      // Natural core fluctuation
-      setCores((prev) =>
-        prev.map((core) => ({
-          ...core,
-          usagePercent: Math.max(2, Math.min(98, Math.round(core.usagePercent + (Math.random() * 8 - 4)))),
-        }))
-      );
-    };
-
     fetchTelemetry();
     const interval = setInterval(fetchTelemetry, 3500);
     return () => {
-      isMounted = false;
       clearInterval(interval);
     };
-  }, [isActive]);
+  }, [isActive, fetchTelemetry]);
 
-  /** 1-Click CPU Optimization */
+  /** Trims telemetry heap caches and forces an immediate live CPU refresh */
   const handleOptimizeCpu = async () => {
-    Logger.info('CpuView', 'Executing 1-Click CPU core cycle optimization...');
+    Logger.info('CpuView', 'Trimming telemetry heap and refreshing live CPU metrics...');
     setIsOptimizing(true);
     try {
-      await new Promise((r) => setTimeout(r, 700));
-      setTotalCpuUsage(8.4);
-      setTemperatureCelsius((prev) => parseFloat(Math.max(34, prev - 2.5).toFixed(1)));
-      setNotification('⚡ CPU Cycles Optimized: Idle threads parked, priority queues balanced.');
-      Logger.info('CpuView', 'CPU optimization applied successfully');
+      const { voltzService } = await import('../services/tauri/voltzService');
+      await voltzService.trimMemoryCache();
+      await fetchTelemetry();
+      setNotification('⚡ Telemetry heap trimmed and live CPU counters refreshed.');
+      Logger.info('CpuView', 'CPU cache trim & refresh completed');
     } catch (err) {
-      Logger.error('CpuView', `CPU optimization failed: ${err}`);
+      Logger.error('CpuView', `CPU refresh failed: ${err}`);
     } finally {
       setIsOptimizing(false);
       setTimeout(() => setNotification(null), 4000);
@@ -204,8 +183,12 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
 
   const pCores = cores.filter((c) => c.type === 'Performance');
   const eCores = cores.filter((c) => c.type === 'Efficiency');
-  const avgPLoad = Math.round(pCores.reduce((sum, c) => sum + c.usagePercent, 0) / pCores.length);
-  const avgELoad = Math.round(eCores.reduce((sum, c) => sum + c.usagePercent, 0) / eCores.length);
+  const avgPLoad = pCores.length > 0
+    ? Math.round(pCores.reduce((sum, c) => sum + c.usagePercent, 0) / pCores.length)
+    : Math.round(totalCpuUsage);
+  const avgELoad = eCores.length > 0
+    ? Math.round(eCores.reduce((sum, c) => sum + c.usagePercent, 0) / eCores.length)
+    : 0;
 
   return (
     <div className="h-full flex flex-col space-y-4 overflow-hidden">
@@ -244,17 +227,18 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
               <div className="min-w-0 flex flex-col justify-center">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                    CPU & Apple Silicon Vitals
+                    {cpuBrand}
                   </h3>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border shrink-0 bg-emerald-500/10 text-emerald-700 dark:text-volt-400 border-emerald-500/20">
-                    APPLE SILICON
+                    LIVE TELEMETRY
                   </span>
                 </div>
                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-                  Core Cluster: <strong className="text-emerald-600 dark:text-volt-400 font-mono text-sm">{cores.length} Cores</strong> ({pCores.length}P + {eCores.length}E) • Package {temperatureCelsius}°C
+                  Core Cluster: <strong className="text-emerald-600 dark:text-volt-400 font-mono text-sm">{cores.length} Logical Cores</strong>
+                  {pCores.length > 0 ? ` (${pCores.length}P + ${eCores.length}E)` : physicalCores > 0 ? ` (${physicalCores} Physical)` : ''}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1 sm:line-clamp-2">
-                  SoC Power Draw: {cpuPowerWatts}W • Thermal State: {thermalState} • Fan: {fanSpeedRpm > 0 ? `${fanSpeedRpm} RPM` : 'Silent (Passive)'}
+                  All-core arithmetic average via OS kernel counters • Active processes: {cpuConsumers.length}
                 </p>
               </div>
             </div>
@@ -277,7 +261,7 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
           {/* Tier 2: 4-Column Metric Grid Spanning Full Card Width */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-200/80 dark:border-white/10 text-xs">
             <div className="h-14 p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 flex flex-col justify-between min-w-0">
-              <span className="text-slate-500 dark:text-slate-400 text-[10px] block truncate">Total CPU Load</span>
+              <span className="text-slate-500 dark:text-slate-400 text-[10px] block truncate">All-Core Average</span>
               <span className="font-bold text-slate-900 dark:text-white text-xs font-mono block">
                 {totalCpuUsage}%
               </span>
@@ -285,19 +269,19 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
             <div className="h-14 p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 flex flex-col justify-between min-w-0">
               <span className="text-slate-500 dark:text-slate-400 text-[10px] block truncate">Performance (P)</span>
               <span className="font-bold text-emerald-600 dark:text-volt-400 text-xs font-mono block">
-                {avgPLoad}% Avg ({pCores.length} Cores)
+                {pCores.length > 0 ? `${avgPLoad}% Avg (${pCores.length} Cores)` : 'N/A'}
               </span>
             </div>
             <div className="h-14 p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 flex flex-col justify-between min-w-0">
               <span className="text-slate-500 dark:text-slate-400 text-[10px] block truncate">Efficiency (E)</span>
               <span className="font-bold text-sky-600 dark:text-sky-400 text-xs font-mono block">
-                {avgELoad}% Avg ({eCores.length} Cores)
+                {eCores.length > 0 ? `${avgELoad}% Avg (${eCores.length} Cores)` : 'N/A'}
               </span>
             </div>
             <div className="h-14 p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 flex flex-col justify-between min-w-0">
-              <span className="text-slate-500 dark:text-slate-400 text-[10px] block truncate">SoC Temperature</span>
+              <span className="text-slate-500 dark:text-slate-400 text-[10px] block truncate">Logical / Physical</span>
               <span className="font-bold text-slate-900 dark:text-white text-xs font-mono block">
-                {temperatureCelsius} °C
+                {cores.length} / {physicalCores} Cores
               </span>
             </div>
           </div>
@@ -328,7 +312,7 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
                 <Activity className="w-3.5 h-3.5 text-emerald-600 dark:text-volt-400" />
                 <span>Per-Core Architecture Utilization</span>
               </h4>
-              <span className="text-[10px] text-slate-400">P-Cores (3.2GHz) vs E-Cores (1.8GHz)</span>
+              <span className="text-[10px] text-slate-400">Live per-core OS load</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
@@ -346,7 +330,7 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
                           : 'bg-sky-500/10 text-sky-700 dark:text-sky-400'
                       }`}
                     >
-                      {core.type === 'Performance' ? 'P-Core' : 'E-Core'}
+                      {core.type === 'Performance' ? 'P-Core' : core.type === 'Efficiency' ? 'E-Core' : 'Core'}
                     </span>
                   </div>
 
@@ -365,7 +349,7 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
 
                   <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400">
                     <span>{core.usagePercent}%</span>
-                    <span>{core.frequencyGhz} GHz</span>
+                    <span>{core.frequencyGhz !== null ? `${core.frequencyGhz} GHz` : '—'}</span>
                   </div>
                 </div>
               ))}
@@ -388,7 +372,7 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
                   key={consumer.pid}
                   className={`p-3 rounded-xl border transition-all flex items-center justify-between gap-3 ${
                     consumer.isPaused
-                      ? 'border-slate-200/60 dark:border-white/5 bg-slate-100/50 dark:bg-white/[0.01] opacity-65'
+                      ? 'border-slate-300/80 dark:border-white/15 bg-slate-100/80 dark:bg-white/[0.03] opacity-80'
                       : 'border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03]'
                   }`}
                 >
@@ -411,7 +395,7 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
                         <span className="font-mono text-[10px] text-slate-400">PID {consumer.pid}</span>
                       </div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
-                        {consumer.threads} execution threads • Priority: {consumer.priority}
+                        {consumer.processCount} {consumer.processCount === 1 ? 'process' : 'processes'} • Priority: {consumer.priority}
                       </div>
                     </div>
                   </div>
@@ -419,9 +403,9 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
                   <button
                     type="button"
                     onClick={() => handleTogglePause(consumer)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm shrink-0 ${
+                    className={`w-28 justify-center px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm shrink-0 ${
                       consumer.isPaused
-                        ? 'bg-slate-200 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/20 text-slate-700 dark:text-slate-200'
+                        ? 'border border-slate-300 dark:border-white/20 bg-slate-200 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/20 text-slate-700 dark:text-slate-200'
                         : 'bg-emerald-600 hover:bg-emerald-700 dark:bg-volt-400 dark:hover:bg-volt-300 text-white dark:text-obsidian-950'
                     }`}
                   >

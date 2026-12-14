@@ -91,11 +91,11 @@ export const MobileSyncProvider: React.FC<MobileSyncProviderProps> = ({ children
   /** Desktop machine host identifier returned by handshake */
   const [desktopId, setDesktopId] = useState<string>('Voltzity Desktop');
   /** Mirrored desktop RAM pressure percentage */
-  const [desktopRamPressure, setDesktopRamPressure] = useState<number>(64);
+  const [desktopRamPressure, setDesktopRamPressure] = useState<number>(0);
   /** Mirrored desktop CPU load percentage */
-  const [desktopCpuPercent] = useState<number>(28);
+  const [desktopCpuPercent, setDesktopCpuPercent] = useState<number>(0);
   /** Mirrored desktop battery charge percentage */
-  const [desktopBatteryPercent] = useState<number>(92);
+  const [desktopBatteryPercent, setDesktopBatteryPercent] = useState<number>(0);
   /** Transient toast notification manager */
   const { notification, notify } = useNotification(2500);
   const actionNotice = notification?.message ?? null;
@@ -134,7 +134,7 @@ export const MobileSyncProvider: React.FC<MobileSyncProviderProps> = ({ children
     }
     const wsUrl: string = `ws://${targetHost}:7890`;
 
-    setActionNotice(`Connecting to Desktop at ${targetHost}...`);
+    notify(`Connecting to Desktop at ${targetHost}...`);
 
     try {
       if (wsRef.current) {
@@ -146,14 +146,14 @@ export const MobileSyncProvider: React.FC<MobileSyncProviderProps> = ({ children
 
       socket.onopen = (): void => {
         const storedDeviceName =
-          typeof window !== 'undefined'
+          typeof window !== 'undefined' && typeof localStorage !== 'undefined'
             ? localStorage.getItem('voltzity_device_name') || 'PIXEL8-9K2F7AC'
             : 'PIXEL8-9K2F7AC';
 
         if (mode === 'account') {
           // Direct Account Connect (No PIN required)
           let activeAccountEmail: string = 'admin@voltzity.com';
-          if (typeof window !== 'undefined') {
+          if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
             try {
               const storedUser = localStorage.getItem('voltzity_user_profile');
               if (storedUser) {
@@ -197,8 +197,7 @@ export const MobileSyncProvider: React.FC<MobileSyncProviderProps> = ({ children
                 setDesktopId(data.payload.desktop_id);
               }
               const modeLabel: string = data.payload.mode === 'account' ? 'Account Direct' : 'Temporary PIN';
-              setActionNotice(`Paired with ${data.payload.desktop_id || targetHost} via ${modeLabel}!`);
-              setTimeout(() => setActionNotice(null), 3500);
+              notify(`Paired with ${data.payload.desktop_id || targetHost} via ${modeLabel}!`);
             } else {
               setIsConnecting(false);
               if (mode === 'account') {
@@ -208,13 +207,22 @@ export const MobileSyncProvider: React.FC<MobileSyncProviderProps> = ({ children
               }
               socket.close();
             }
+          } else if (data.type === 'TelemetryUpdate' && data.payload) {
+            if (typeof data.payload.memory?.pressure_percentage === 'number') {
+              setDesktopRamPressure(Math.round(data.payload.memory.pressure_percentage));
+            }
+            if (typeof data.payload.cpu_percent === 'number') {
+              setDesktopCpuPercent(parseFloat(data.payload.cpu_percent.toFixed(1)));
+            }
+            if (typeof data.payload.battery_percent === 'number') {
+              setDesktopBatteryPercent(Math.round(data.payload.battery_percent));
+            }
           } else if (data.type === 'CommandAck') {
             setIsTriggering(false);
             if (data.payload?.success) {
               const freedMb: number = Math.round((data.payload.freed_bytes || 104857600) / (1024 * 1024));
               setDesktopRamPressure((prev: number) => Math.max(32, prev - 18));
-              setActionNotice(`Desktop RAM Compacted! Reclaimed ${freedMb} MB on host.`);
-              setTimeout(() => setActionNotice(null), 3500);
+              notify(`Desktop RAM Compacted! Reclaimed ${freedMb} MB on host.`);
             } else {
               setErrorMessage(`Command failed: ${data.payload?.error || 'Unknown error'}`);
             }
@@ -252,7 +260,7 @@ export const MobileSyncProvider: React.FC<MobileSyncProviderProps> = ({ children
     }
 
     setIsTriggering(true);
-    setActionNotice(`Dispatching '${action}' command to Desktop...`);
+    notify(`Dispatching '${action}' command to Desktop...`);
 
     const commandPayload = {
       type: 'RemoteCommand',

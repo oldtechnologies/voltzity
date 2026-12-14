@@ -147,16 +147,16 @@ pub fn scan_detailed_junk(home_dir: Option<&Path>) -> VoltzResult<Vec<DetailedJu
         ("Cargo Package Cache", "Developer Artifacts", home.join(".cargo/registry/cache"), "Safe", "Downloaded Rust crate tarballs (redownloaded automatically)"),
         ("npm Package Cache", "Developer Artifacts", home.join(".npm/_cacache"), "Safe", "Cached Node.js package archives"),
         ("pnpm Store Cache", "Developer Artifacts", home.join("Library/pnpm/store"), "Caution", "Shared pnpm content-addressable package store"),
-        ("User Application Caches", "System Cache", home.join("Library/Caches"), "Safe", "General macOS application temporary cache directories"),
         ("Diagnostic Crash Reports", "System Logs", home.join("Library/Logs/DiagnosticReports"), "Safe", "Historical application crash logs and diagnostics"),
-        ("User Application Logs", "System Logs", home.join("Library/Logs"), "Safe", "Rolling application runtime and debug log files"),
     ];
 
+    let mut seen_paths = std::collections::HashSet::new();
     let mut results = Vec::new();
     for (title, category, path_buf, safety, desc) in targets {
         if path_buf.exists() {
             let size = crate::storage::trash::calculate_path_size(&path_buf);
             if size > 0 {
+                seen_paths.insert(path_buf.clone());
                 results.push(DetailedJunkFolder {
                     id: title.to_lowercase().replace(' ', "_"),
                     title: title.to_string(),
@@ -166,6 +166,51 @@ pub fn scan_detailed_junk(home_dir: Option<&Path>) -> VoltzResult<Vec<DetailedJu
                     safety: safety.to_string(),
                     description: desc.to_string(),
                 });
+            }
+        }
+    }
+
+    // Enumerate individual app cache & log subdirectories inside ~/Library/Caches and ~/Library/Logs
+    // instead of returning the protected parent root directories themselves.
+    let parent_dirs = [
+        ("System Cache", home.join("Library/Caches"), "Application temporary cache directory"),
+        ("System Logs", home.join("Library/Logs"), "Application runtime and diagnostic logs"),
+    ];
+    for (category, parent_dir, desc) in parent_dirs {
+        if let Ok(entries) = std::fs::read_dir(&parent_dir) {
+            for entry in entries.flatten() {
+                let child_path = entry.path();
+                if seen_paths.contains(&child_path) {
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().to_string();
+                // Skip protected Apple/system/Voltzity internal directories
+                if name.starts_with('.')
+                    || name.starts_with("com.apple.")
+                    || name.eq_ignore_ascii_case("CloudKit")
+                    || name.eq_ignore_ascii_case("Voltzity")
+                {
+                    continue;
+                }
+                let size = crate::storage::trash::calculate_path_size(&child_path);
+                if size >= 1_048_576 {
+                    // Only surface entries >= 1 MB to keep list focused and fast
+                    seen_paths.insert(child_path.clone());
+                    let safe_id = format!(
+                        "{}_{}",
+                        category.to_lowercase().replace(' ', "_"),
+                        name.to_lowercase().replace([' ', '.'], "_")
+                    );
+                    results.push(DetailedJunkFolder {
+                        id: safe_id,
+                        title: name,
+                        category: category.to_string(),
+                        path: child_path.to_string_lossy().to_string(),
+                        size_bytes: size,
+                        safety: "Safe".to_string(),
+                        description: desc.to_string(),
+                    });
+                }
             }
         }
     }

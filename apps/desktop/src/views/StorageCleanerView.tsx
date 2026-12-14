@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { GlassCard, GlassButton, RamGauge } from '@voltzity/ui';
 import {
@@ -107,79 +107,53 @@ export const StorageCleanerView: React.FC = () => {
   /** Cleaning state for bulk clean */
   const [isCleaningAll, setIsCleaningAll] = useState<boolean>(false);
 
-  // Fetch detailed subfolder items on mount
-  useEffect(() => {
-    const fetchDetailed = async () => {
-      try {
-        const { invoke } = await import('@tauri-apps/api/core');
-        const items = await invoke<DetailedFolderItem[]>('scan_detailed_junk');
-        if (items && items.length > 0) {
-          setDetailedFolders(items);
-        }
-      } catch {
-        // Fallback default detailed folders
-        setDetailedFolders([
-          {
-            id: 'c_chrome',
-            category: 'Caches',
-            name: 'Google Chrome Cache',
-            path: '~/Library/Caches/Google/Chrome/Default/Cache',
-            size_bytes: 1_420_000_000,
-            file_count: 8900,
-            selected: true,
-          },
-          {
-            id: 'c_slack',
-            category: 'Caches',
-            name: 'Slack Desktop Cache',
-            path: '~/Library/Caches/com.tinyspeck.slackmacgap',
-            size_bytes: 980_000_000,
-            file_count: 4120,
-            selected: true,
-          },
-          {
-            id: 'd_xcode',
-            category: 'Dev Bloat',
-            name: 'Xcode DerivedData',
-            path: '~/Library/Developer/Xcode/DerivedData',
-            size_bytes: 5_240_000_000,
-            file_count: 36200,
-            selected: true,
-          },
-          {
-            id: 'd_npm',
-            category: 'Dev Bloat',
-            name: 'npm Global Cache',
-            path: '~/.npm/_cacache',
-            size_bytes: 1_850_000_000,
-            file_count: 14500,
-            selected: true,
-          },
-          {
-            id: 'l_diag',
-            category: 'Logs',
-            name: 'Crash Diagnostic Dumps',
-            path: '~/Library/Logs/DiagnosticReports',
-            size_bytes: 620_000_000,
-            file_count: 512,
-            selected: true,
-          },
-        ]);
+  const fetchDetailed = useCallback(async () => {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const items = await invoke<DetailedFolderItem[]>('scan_detailed_junk');
+      if (items && items.length > 0) {
+        setDetailedFolders(items);
+        const matchCategory = (modId: string, cat: string) => {
+          const c = cat.toLowerCase();
+          if (modId === 'system_junk') return c.includes('cache') || c.includes('log') || c.includes('browser');
+          if (modId === 'dev_bloat') return c.includes('dev') || c.includes('xcode') || c.includes('project');
+          if (modId === 'duplicates') return c.includes('download') || c.includes('large');
+          if (modId === 'app_leftovers') return c.includes('leftover') || c.includes('support');
+          return false;
+        };
+        setModules((prev) =>
+          prev.map((m) => {
+            const matched = items.filter((it) => matchCategory(m.id, it.category));
+            const totalBytes = matched.reduce((acc, it) => acc + it.size_bytes, 0);
+            const totalFiles = matched.reduce((acc, it) => acc + it.file_count, 0);
+            return {
+              ...m,
+              estimatedMb: Math.round(totalBytes / (1024 * 1024)),
+              fileCount: totalFiles,
+              isCleaned: totalBytes === 0,
+            };
+          })
+        );
       }
-    };
-    fetchDetailed();
+    } catch {
+      // Leave empty when IPC is unavailable
+    }
   }, []);
 
-  /** Triggers a rescan of target category */
-  const handleScan = (id: string) => {
+  // Fetch detailed subfolder items on mount
+  useEffect(() => {
+    fetchDetailed();
+  }, [fetchDetailed]);
+
+  /** Triggers a real rescan of target category */
+  const handleScan = async (id: string) => {
     setModules((prev) =>
       prev.map((m) => (m.id === id ? { ...m, isScanning: true } : m))
     );
-    setTimeout(() => {
-      setModules((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, isScanning: false } : m))
-      );
-    }, 800);
+    await fetchDetailed();
+    setModules((prev) =>
+      prev.map((m) => (m.id === id ? { ...m, isScanning: false } : m))
+    );
   };
 
   /** Initiates clean confirmation dialog */
@@ -194,9 +168,38 @@ export const StorageCleanerView: React.FC = () => {
 
     try {
       const { voltzService } = await import('../services/tauri/voltzService');
-      await voltzService.trashItems([confirmModalModule.path], false);
+      const catMatches = (modId: string, cat: string) => {
+        const c = cat.toLowerCase();
+        if (modId === 'system_junk') return c.includes('cache') || c.includes('log') || c.includes('browser');
+        if (modId === 'dev_bloat') return c.includes('dev') || c.includes('xcode') || c.includes('project');
+        if (modId === 'duplicates') return c.includes('download') || c.includes('large');
+        if (modId === 'app_leftovers') return c.includes('leftover') || c.includes('support');
+        return false;
+      };
 
-      const freedGb = (confirmModalModule.estimatedMb / 1024).toFixed(1);
+      const targetItems = detailedFolders.filter(
+        (f) => f.size_bytes > 0 && catMatches(confirmModalModule.id, f.category)
+      );
+      const targetPaths = targetItems.map((f) => f.path);
+
+      if (targetPaths.length === 0) {
+        setConfirmModalModule(null);
+        setCleanedNotification(`No cleanable subfolders found in ${confirmModalModule.name}.`);
+        setTimeout(() => setCleanedNotification(null), 4000);
+        return;
+      }
+
+      const result = await voltzService.trashItems(targetPaths, false);
+      const freedGb = (result.freed_bytes / (1024 ** 3)).toFixed(2);
+      const trashedSet = new Set(result.paths);
+
+      setDetailedFolders((prev) =>
+        prev.map((f) =>
+          trashedSet.has(f.path) || targetPaths.includes(f.path)
+            ? { ...f, size_bytes: 0, file_count: 0, selected: false }
+            : f
+        )
+      );
       setModules((prev) =>
         prev.map((m) =>
           m.id === confirmModalModule.id
@@ -209,8 +212,9 @@ export const StorageCleanerView: React.FC = () => {
       setCleanedNotification(`Moved ${freedGb} GB of ${confirmModalModule.name} safely to macOS Trash.`);
       setTimeout(() => setCleanedNotification(null), 4000);
     } catch (err) {
+      setConfirmModalModule(null);
       setCleanedNotification(`Failed to clean ${confirmModalModule.name}: ${String(err)}`);
-      setTimeout(() => setCleanedNotification(null), 4000);
+      setTimeout(() => setCleanedNotification(null), 5000);
     } finally {
       setIsCleaning(false);
     }
@@ -218,21 +222,30 @@ export const StorageCleanerView: React.FC = () => {
 
   /** Master 1-Click Clean for all reclaimable junk */
   const handleCleanAll = async () => {
+    const targetPaths = detailedFolders
+      .filter((f) => f.selected && f.size_bytes > 0)
+      .map((f) => f.path);
+
+    if (targetPaths.length === 0) {
+      setCleanedNotification('No cleanable items selected.');
+      setTimeout(() => setCleanedNotification(null), 3500);
+      return;
+    }
+
     setIsCleaningAll(true);
 
     try {
       const { voltzService } = await import('../services/tauri/voltzService');
-      await voltzService.trashItems(
-        modules.map((m) => m.path),
-        false
-      );
+      const result = await voltzService.trashItems(targetPaths, false);
+      const totalFreed = (result.freed_bytes / (1024 ** 3)).toFixed(2);
 
-      const totalFreed = totalReclaimableGb;
       setModules((prev) =>
         prev.map((m) => ({ ...m, estimatedMb: 0, fileCount: 0, isCleaned: true }))
       );
       setDetailedFolders((prev) =>
-        prev.map((f) => ({ ...f, size_bytes: 0, file_count: 0, selected: false }))
+        prev.map((f) =>
+          targetPaths.includes(f.path) ? { ...f, size_bytes: 0, file_count: 0, selected: false } : f
+        )
       );
       setCleanedNotification(`Clean complete! Freed ${totalFreed} GB. All junk moved safely to macOS Trash.`);
       setTimeout(() => setCleanedNotification(null), 4000);
@@ -452,11 +465,11 @@ export const StorageCleanerView: React.FC = () => {
                   <GlassButton
                     variant={mod.isCleaned ? 'secondary' : 'volt'}
                     size="sm"
-                    className="h-9 whitespace-nowrap"
+                    className="h-9 w-28 justify-center whitespace-nowrap"
                     onClick={() => requestClean(mod)}
                     disabled={mod.isCleaned || mod.estimatedMb === 0 || mod.isScanning}
                   >
-                    {mod.isCleaned ? 'Cleaned' : 'Clean Folder'}
+                    {mod.isCleaned ? 'Cleaned' : 'Clean'}
                   </GlassButton>
                 </div>
 

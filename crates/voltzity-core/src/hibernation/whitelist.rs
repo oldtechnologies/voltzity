@@ -111,6 +111,17 @@ impl ProcessWhitelist {
         }
     }
 
+    /// Returns a sorted list of user-pinned application names.
+    pub fn list_pinned_apps(&self) -> Vec<String> {
+        if let Ok(lock) = self.pinned_apps.read() {
+            let mut apps: Vec<String> = lock.iter().cloned().collect();
+            apps.sort();
+            apps
+        } else {
+            Vec::new()
+        }
+    }
+
     /// Pins a specific process ID.
     ///
     /// @param pid Operating system process ID.

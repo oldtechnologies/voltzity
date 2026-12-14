@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   GlassCard,
   GlassButton,
@@ -27,6 +27,8 @@ import {
   FileArchive,
   CheckCircle,
   Terminal,
+  RefreshCw,
+  X,
 } from 'lucide-react';
 
 /**
@@ -92,6 +94,104 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   /** Active payment method display label */
   const [paymentMethod, setPaymentMethod] = useState<string>('Apple Pay (•••• 4242)');
+
+  /** Safety Whitelist state */
+  const [systemApps, setSystemApps] = useState<string[]>([
+    'WindowServer',
+    'loginwindow',
+    'Finder',
+    'Dock',
+    'Terminal',
+    'iTerm2',
+    'SystemUIServer',
+    'ControlCenter',
+  ]);
+  const [pinnedApps, setPinnedApps] = useState<string[]>([]);
+  const [isAddingApp, setIsAddingApp] = useState<boolean>(false);
+  const [newAppName, setNewAppName] = useState<string>('');
+  const [whitelistMessage, setWhitelistMessage] = useState<string | null>(null);
+
+  /** Software Update state */
+  const [isCheckingUpdates, setIsCheckingUpdates] = useState<boolean>(false);
+  const [updateInfo, setUpdateInfo] = useState<{
+    current_version: string;
+    latest_version: string;
+    update_available: boolean;
+    download_url: string | null;
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const loadWhitelist = async () => {
+      try {
+        const { voltzService } = await import('../services/tauri/voltzService');
+        const wl = await voltzService.getSafetyWhitelist();
+        setSystemApps(wl.system_apps);
+        setPinnedApps(wl.pinned_apps);
+      } catch (err) {
+        Logger.warn('SettingsView', `Failed to load safety whitelist: ${err}`);
+      }
+    };
+    loadWhitelist();
+  }, []);
+
+  const handleAddWhitelistApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newAppName.trim();
+    if (!trimmed) return;
+    try {
+      const { voltzService } = await import('../services/tauri/voltzService');
+      const updated = await voltzService.addWhitelistApp(trimmed);
+      setPinnedApps(updated);
+      setNewAppName('');
+      setIsAddingApp(false);
+      setWhitelistMessage(`Added "${trimmed}" to safety whitelist.`);
+      setTimeout(() => setWhitelistMessage(null), 3000);
+    } catch (err) {
+      setWhitelistMessage(`Failed to add app: ${String(err)}`);
+    }
+  };
+
+  const handleRemoveWhitelistApp = async (appName: string) => {
+    try {
+      const { voltzService } = await import('../services/tauri/voltzService');
+      const updated = await voltzService.removeWhitelistApp(appName);
+      setPinnedApps(updated);
+    } catch (err) {
+      Logger.warn('SettingsView', `Failed to remove whitelist app: ${err}`);
+    }
+  };
+
+  const handleCheckForUpdates = async () => {
+    setIsCheckingUpdates(true);
+    try {
+      const { voltzService } = await import('../services/tauri/voltzService');
+      const result = await voltzService.checkForUpdates();
+      setUpdateInfo(result);
+    } catch (err) {
+      setUpdateInfo({
+        current_version: '0.0.1',
+        latest_version: '0.0.1',
+        update_available: false,
+        download_url: null,
+        message: `Update check failed: ${String(err)}`,
+      });
+    } finally {
+      setIsCheckingUpdates(false);
+    }
+  };
+
+  const handleUpdateAndRestart = async () => {
+    if (updateInfo?.download_url && typeof window !== 'undefined') {
+      window.open(updateInfo.download_url, '_blank');
+    }
+    try {
+      const { voltzService } = await import('../services/tauri/voltzService');
+      await voltzService.restartApplication();
+    } catch (err) {
+      Logger.warn('SettingsView', `Restart failed: ${err}`);
+    }
+  };
 
   const handleCancelSubscription = () => {
     if (onChangeRole) {
@@ -503,30 +603,65 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               These system processes and pinned apps are never paused or touched during memory cleaning.
             </p>
           </div>
-          <GlassButton size="sm" variant="secondary" icon={<Pin className="w-3.5 h-3.5" />}>
-            Add App
+          <GlassButton
+            size="sm"
+            variant="secondary"
+            icon={<Pin className="w-3.5 h-3.5" />}
+            onClick={() => setIsAddingApp((prev) => !prev)}
+          >
+            {isAddingApp ? 'Cancel' : 'Add App'}
           </GlassButton>
         </div>
 
+        {isAddingApp && (
+          <form onSubmit={handleAddWhitelistApp} className="mb-4 flex items-center gap-2">
+            <input
+              type="text"
+              value={newAppName}
+              onChange={(e) => setNewAppName(e.target.value)}
+              placeholder="Enter application name (e.g. Xcode, Docker, Spotify)"
+              className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-volt-400"
+              autoFocus
+            />
+            <GlassButton type="submit" size="sm" variant="volt" disabled={!newAppName.trim()}>
+              Save App
+            </GlassButton>
+          </form>
+        )}
+
+        {whitelistMessage && (
+          <div className="mb-3 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-xs font-semibold">
+            {whitelistMessage}
+          </div>
+        )}
+
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono text-slate-700 dark:text-slate-300">
-          {[
-            'WindowServer',
-            'loginwindow',
-            'Finder',
-            'Dock',
-            'Terminal',
-            'iTerm2',
-            'SystemUIServer',
-            'ControlCenter',
-          ].map((proc) => (
+          {systemApps.map((proc) => (
             <div
-              key={proc}
-              className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 flex items-center justify-between"
+              key={`sys-${proc}`}
+              className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-1"
             >
-              <span>{proc}</span>
-              <span className="text-[10px] text-emerald-600 dark:text-volt-400 font-bold uppercase">
-                Protected
+              <span className="truncate">{proc}</span>
+              <span className="text-[10px] text-emerald-600 dark:text-volt-400 font-bold uppercase shrink-0">
+                System
               </span>
+            </div>
+          ))}
+          {pinnedApps.map((proc) => (
+            <div
+              key={`pin-${proc}`}
+              className="px-3 py-2 rounded-lg bg-emerald-50/60 dark:bg-volt-400/10 border border-emerald-500/30 dark:border-volt-400/30 flex items-center justify-between gap-1"
+            >
+              <span className="truncate font-semibold">{proc}</span>
+              <button
+                type="button"
+                onClick={() => handleRemoveWhitelistApp(proc)}
+                title={`Remove ${proc} from whitelist`}
+                className="text-[10px] text-slate-500 hover:text-rose-500 cursor-pointer shrink-0 flex items-center gap-0.5"
+              >
+                <span className="uppercase font-bold text-emerald-700 dark:text-volt-400">Pinned</span>
+                <X className="w-3 h-3" />
+              </button>
             </div>
           ))}
         </div>
@@ -629,6 +764,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </GlassCard>
       )}
+
+      {/* 8. Software Updates (Last Section) */}
+      <GlassCard className="p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <RefreshCw className={`w-4 h-4 text-emerald-600 dark:text-volt-400 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
+              Check for Updates
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Current version: <span className="font-mono font-semibold">v{updateInfo?.current_version ?? '0.0.1'}</span>
+              {updateInfo ? ` • ${updateInfo.message}` : ' • Check for the latest Voltzity Desktop release.'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {updateInfo?.update_available && (
+              <GlassButton
+                size="sm"
+                variant="volt"
+                onClick={handleUpdateAndRestart}
+                icon={<Download className="w-3.5 h-3.5" />}
+              >
+                Update & Restart
+              </GlassButton>
+            )}
+            <GlassButton
+              size="sm"
+              variant={updateInfo?.update_available ? 'secondary' : 'volt'}
+              disabled={isCheckingUpdates}
+              onClick={handleCheckForUpdates}
+              icon={<RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdates ? 'animate-spin' : ''}`} />}
+            >
+              {isCheckingUpdates ? 'Checking...' : 'Check for Updates'}
+            </GlassButton>
+          </div>
+        </div>
+      </GlassCard>
 
       {/* Edit Subscription Preferences Modal */}
       <EditSubscriptionModal

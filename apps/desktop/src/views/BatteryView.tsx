@@ -5,7 +5,6 @@ import {
   Coffee,
   Shield,
   CheckCircle,
-  Sparkles,
   Flame,
   Pause,
   Play,
@@ -94,11 +93,6 @@ export const BatteryView: React.FC<BatteryViewProps> = ({ isActive = true }) => 
   /** Notification toast message */
   const [notification, setNotification] = useState<string | null>(null);
 
-  // Power & Battery Longevity Policy Settings
-  /** 80% charge limiter for desktop desk use */
-  const [deskProtectionLimit, setDeskProtectionLimit] = useState<boolean>(true);
-  /** Auto Low Power Mode below 20% */
-  const [autoEcoMode, setAutoEcoMode] = useState<boolean>(true);
   /** Caffeinate / Stay awake timer selection */
   const [stayAwakePreset, setStayAwakePreset] = useState<'off' | '30m' | '1h' | '2h' | 'always'>('off');
 
@@ -178,17 +172,36 @@ export const BatteryView: React.FC<BatteryViewProps> = ({ isActive = true }) => 
     };
   }, [isActive]);
 
-  /** Master 1-Click Battery Optimization */
+  /** Trims telemetry heap and refreshes live battery/energy telemetry */
   const handleOptimizeBattery = async () => {
-    Logger.info('BatteryView', 'Initiating 1-Click Battery Optimization profile...');
+    Logger.info('BatteryView', 'Trimming heap and refreshing live battery telemetry...');
     setIsOptimizing(true);
     try {
-      // Simulate/trigger power throttling and background daemon optimization
-      await new Promise((r) => setTimeout(r, 700));
-      Logger.info('BatteryView', '1-Click Battery Optimization applied successfully');
-      setNotification('⚡ Battery Optimized: Background throttles applied, energy profile engaged.');
+      const { voltzService } = await import('../services/tauri/voltzService');
+      const [freedBytes, data] = await Promise.all([
+        voltzService.trimMemoryCache(),
+        voltzService.getBatteryTelemetry(),
+      ]);
+      const ac = Boolean(data.is_ac_powered);
+      const chg = Boolean(data.is_charging && ac);
+      setMetrics({
+        hasBattery: Boolean(data.has_battery ?? true),
+        chargePercent: Number(data.charge_percent ?? 0),
+        isCharging: chg,
+        isAcPowered: ac,
+        cycleCount: Number(data.cycle_count ?? 0),
+        healthPercent: Number(data.health_percent ?? 100),
+        temperatureCelsius: Number(data.temperature_celsius ?? 0),
+        powerWatts: Number(data.power_watts ?? 0),
+        condition: String(data.condition || 'Normal'),
+        designCapacityMah: Number(data.design_capacity_mah ?? 0),
+        nominalCapacityMah: Number(data.nominal_capacity_mah ?? 0),
+      });
+      const freedKb = Math.round(freedBytes / 1024);
+      Logger.info('BatteryView', `Battery telemetry refreshed; freed ${freedKb} KB heap`);
+      setNotification(`⚡ Telemetry refreshed (${freedKb} KB heap trimmed).`);
     } catch (err) {
-      Logger.error('BatteryView', `Battery optimization failed: ${err}`);
+      Logger.error('BatteryView', `Battery refresh failed: ${err}`);
     } finally {
       setIsOptimizing(false);
       setTimeout(() => setNotification(null), 4000);
@@ -346,75 +359,7 @@ export const BatteryView: React.FC<BatteryViewProps> = ({ isActive = true }) => 
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto smooth-scroll-container space-y-3.5 pr-1.5 mt-3">
-          {/* Policy 1: 80% Desk Protection Charge Limiting */}
-          <div className="p-3.5 rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-volt-400" />
-                <span>80% Desk Protection Mode (Chemical Longevity)</span>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Prevents battery wear by capping charge at 80% when connected to continuous desk power.
-              </p>
-            </div>
-
-            <button
-              onClick={() => {
-                setDeskProtectionLimit(!deskProtectionLimit);
-                setNotification(
-                  !deskProtectionLimit
-                    ? '🛡️ Desk Protection enabled: Capping charge at 80%.'
-                    : '⚡ Desk Protection disabled: Full 100% charging restored.'
-                );
-                setTimeout(() => setNotification(null), 3000);
-              }}
-              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
-                deskProtectionLimit ? 'bg-emerald-600 dark:bg-volt-400' : 'bg-slate-300 dark:bg-slate-700'
-              }`}
-            >
-              <span
-                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition duration-200 ${
-                  deskProtectionLimit ? 'translate-x-4' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Policy 2: Auto Low Power Mode below 20% */}
-          <div className="p-3.5 rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>Auto Low Power / Eco-Mode below 20%</span>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Reduces CPU background clock and lowers display refresh rate automatically when battery is low.
-              </p>
-            </div>
-
-            <button
-              onClick={() => {
-                setAutoEcoMode(!autoEcoMode);
-                setNotification(
-                  !autoEcoMode
-                    ? '🌿 Auto Eco-Mode active: Low power trigger armed at 20%.'
-                    : 'Eco-Mode trigger turned off.'
-                );
-                setTimeout(() => setNotification(null), 3000);
-              }}
-              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
-                autoEcoMode ? 'bg-emerald-600 dark:bg-volt-400' : 'bg-slate-300 dark:bg-slate-700'
-              }`}
-            >
-              <span
-                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition duration-200 ${
-                  autoEcoMode ? 'translate-x-4' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Policy 3: Keep Mac Awake (Caffeinate Sleep Guard) */}
+          {/* Keep Mac Awake (Caffeinate Sleep Guard) */}
           <div className="p-3.5 rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
@@ -467,7 +412,7 @@ export const BatteryView: React.FC<BatteryViewProps> = ({ isActive = true }) => 
                   key={consumer.pid}
                   className={`p-3 rounded-xl border transition-all flex items-center justify-between ${
                     consumer.isPaused
-                      ? 'border-slate-200/60 dark:border-white/5 bg-slate-100/50 dark:bg-white/[0.01] opacity-65'
+                      ? 'border-slate-300/80 dark:border-white/15 bg-slate-100/80 dark:bg-white/[0.03] opacity-80'
                       : 'border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03]'
                   }`}
                 >
@@ -501,9 +446,9 @@ export const BatteryView: React.FC<BatteryViewProps> = ({ isActive = true }) => 
 
                   <button
                     onClick={() => handleTogglePauseApp(consumer)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm ${
+                    className={`w-28 justify-center px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm shrink-0 ${
                       consumer.isPaused
-                        ? 'bg-slate-200 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/20 text-slate-700 dark:text-slate-200'
+                        ? 'border border-slate-300 dark:border-white/20 bg-slate-200 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/20 text-slate-700 dark:text-slate-200'
                         : 'bg-emerald-600 hover:bg-emerald-700 dark:bg-volt-400 dark:hover:bg-volt-300 text-white dark:text-obsidian-950'
                     }`}
                   >

@@ -1,6 +1,6 @@
 import React from 'react';
 import { GlassCard, GlassButton } from '@voltzity/ui';
-import { Check, Sparkles, Crown } from 'lucide-react';
+import { Check, Crown } from 'lucide-react';
 
 export const PricingTable: React.FC = () => {
   return (

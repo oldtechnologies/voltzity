@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { motion } from 'framer-motion';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
@@ -9,7 +9,6 @@ import {
 } from '@voltzity/ui';
 import {
   Gauge,
-  Layers,
   HardDrive,
   Bot,
   Smartphone,
@@ -22,16 +21,15 @@ import {
   Wifi,
   Cpu,
 } from 'lucide-react';
-import { MemoryView } from './views/MemoryView';
-import { AppsView } from './views/AppsView';
-import { BatteryView } from './views/BatteryView';
-import { NetworkView } from './views/NetworkView';
-import { CpuView } from './views/CpuView';
-import { BrowserBridgeView } from './views/BrowserBridgeView';
-import { StorageCleanerView } from './views/StorageCleanerView';
-import { AutoPilotView } from './views/AutoPilotView';
-import { LanSyncView } from './views/LanSyncView';
-import { SettingsView } from './views/SettingsView';
+const MemoryView = lazy(() => import('./views/MemoryView').then((m) => ({ default: m.MemoryView })));
+const AppsView = lazy(() => import('./views/AppsView').then((m) => ({ default: m.AppsView })));
+const BatteryView = lazy(() => import('./views/BatteryView').then((m) => ({ default: m.BatteryView })));
+const NetworkView = lazy(() => import('./views/NetworkView').then((m) => ({ default: m.NetworkView })));
+const CpuView = lazy(() => import('./views/CpuView').then((m) => ({ default: m.CpuView })));
+const StorageCleanerView = lazy(() => import('./views/StorageCleanerView').then((m) => ({ default: m.StorageCleanerView })));
+const AutoPilotView = lazy(() => import('./views/AutoPilotView').then((m) => ({ default: m.AutoPilotView })));
+const LanSyncView = lazy(() => import('./views/LanSyncView').then((m) => ({ default: m.LanSyncView })));
+const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })));
 import { AuthModal, UserProfile } from './components/AuthModal';
 import { EditProfileModal } from './components/EditProfileModal';
 import { UserProfileMenu } from './components/UserProfileMenu';
@@ -44,8 +42,8 @@ import { UserProfileMenu } from './components/UserProfileMenu';
 export const App: React.FC = () => {
   /** Active view navigation key. */
   const [activeView, setActiveView] = useState<
-    'storage' | 'memory' | 'battery' | 'network' | 'cpu' | 'apps' | 'browser' | 'autopilot' | 'sync' | 'settings'
-  >('memory');
+    'storage' | 'memory' | 'battery' | 'network' | 'cpu' | 'apps' | 'autopilot' | 'sync' | 'settings'
+  >('battery');
   /** State of sidebar collapse (false = expanded, true = collapsed). */
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   /** State of command palette modal. */
@@ -298,34 +296,33 @@ export const App: React.FC = () => {
     }
   };
 
-  /** Categorized navigation items organized by domain and sorted alphabetically */
+  /** Categorized navigation items (Battery first, ascending within each category) */
   const navSections = [
     {
-      title: 'SYSTEM',
+      title: 'VITALS',
       items: [
         { id: 'battery', label: 'Battery', icon: <BatteryCharging className="w-4 h-4 shrink-0" /> },
         { id: 'cpu', label: 'CPU', icon: <Cpu className="w-4 h-4 shrink-0" /> },
         { id: 'memory', label: 'Memory', icon: <Gauge className="w-4 h-4 shrink-0" /> },
         { id: 'network', label: 'Network', icon: <Wifi className="w-4 h-4 shrink-0" /> },
+      ],
+    },
+    {
+      title: 'CLEANUP',
+      items: [
+        { id: 'apps', label: 'Apps', icon: <AppWindow className="w-4 h-4 shrink-0" /> },
         { id: 'storage', label: 'Storage', icon: <HardDrive className="w-4 h-4 shrink-0" /> },
       ],
     },
     {
-      title: 'MISC',
-      items: [
-        { id: 'apps', label: 'Apps', icon: <AppWindow className="w-4 h-4 shrink-0" /> },
-        { id: 'browser', label: 'Browser', icon: <Layers className="w-4 h-4 shrink-0" /> },
-      ],
-    },
-    {
-      title: 'SMART',
+      title: 'AUTOMATION',
       items: [
         { id: 'autopilot', label: 'Auto Pilot', icon: <Bot className="w-4 h-4 shrink-0" /> },
         { id: 'sync', label: 'Mobile Sync', icon: <Smartphone className="w-4 h-4 shrink-0" /> },
       ],
     },
     {
-      title: 'PREFERENCES',
+      title: 'SYSTEM',
       items: [
         { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4 shrink-0" /> },
       ],
@@ -444,61 +441,55 @@ export const App: React.FC = () => {
           </div>
         </motion.aside>
 
-        {/* Main Content Viewport: Fixed-Height Screen, No Outer Scroll, Zero Tab Switch Blink */}
+        {/* Main Content Viewport: Code-split lazy views */}
         <main className="flex-1 overflow-hidden p-4 md:p-6 bg-slate-100/70 dark:bg-[#070a10] flex flex-col min-h-0">
-          <div className={activeView === 'storage' ? 'flex flex-col h-full min-h-0' : 'hidden'}>
-            <StorageCleanerView />
-          </div>
-          <div className={activeView === 'memory' ? 'flex flex-col h-full min-h-0' : 'hidden'}>
-            <MemoryView isActive={activeView === 'memory'} />
-          </div>
-          <div className={activeView === 'cpu' ? 'flex flex-col h-full min-h-0' : 'hidden'}>
-            <CpuView isActive={activeView === 'cpu'} />
-          </div>
-          <div className={activeView === 'network' ? 'flex flex-col h-full min-h-0' : 'hidden'}>
-            <NetworkView isActive={activeView === 'network'} />
-          </div>
-          <div className={activeView === 'battery' ? 'flex flex-col h-full min-h-0' : 'hidden'}>
-            <BatteryView isActive={activeView === 'battery'} />
-          </div>
-          <div className={activeView === 'apps' ? 'flex flex-col h-full min-h-0' : 'hidden'}>
-            <AppsView isActive={activeView === 'apps'} />
-          </div>
-          <div className={activeView === 'browser' ? 'flex flex-col h-full min-h-0' : 'hidden'}>
-            <BrowserBridgeView />
-          </div>
-          <div className={activeView === 'autopilot' ? 'flex flex-col h-full min-h-0 overflow-y-auto smooth-scroll-container' : 'hidden'}>
-            <AutoPilotView
-              role={currentRole}
-              onUpgrade={handleProUpgrade}
-            />
-          </div>
-          <div className={activeView === 'sync' ? 'flex flex-col h-full min-h-0 overflow-y-auto smooth-scroll-container' : 'hidden'}>
-            <LanSyncView isPro={isPro} onUpgrade={handleProUpgrade} />
-          </div>
-          <div className={activeView === 'settings' ? 'flex flex-col h-full min-h-0 overflow-y-auto smooth-scroll-container' : 'hidden'}>
-            <SettingsView
-              tier={isPro ? 'Pro' : 'Free'}
-              role={currentRole}
-              baseRole={
-                user?.baseRole ||
-                (user?.username === 'admin' || user?.email === 'admin@voltzity.com'
-                  ? 'admin'
-                  : user?.username === 'developer' || user?.email === 'dev@voltzity.com'
-                  ? 'developer'
-                  : currentRole)
-              }
-              isGuest={user?.provider === 'guest' || user?.uid === 'guest_user'}
-              onOpenSubscription={handleProUpgrade}
-              onChangeRole={
-                user?.provider === 'guest' ||
-                user?.uid === 'guest_user' ||
-                (user?.baseRole !== 'developer' && user?.baseRole !== 'admin')
-                  ? undefined
-                  : handleChangeRole
-              }
-            />
-          </div>
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-xs font-mono text-slate-400">
+                Loading view...
+              </div>
+            }
+          >
+            {activeView === 'storage' && <StorageCleanerView />}
+            {activeView === 'memory' && <MemoryView isActive={true} />}
+            {activeView === 'cpu' && <CpuView isActive={true} />}
+            {activeView === 'network' && <NetworkView isActive={true} />}
+            {activeView === 'battery' && <BatteryView isActive={true} />}
+            {activeView === 'apps' && <AppsView isActive={true} />}
+            {activeView === 'autopilot' && (
+              <AutoPilotView role={currentRole} onUpgrade={handleProUpgrade} />
+            )}
+            {activeView === 'sync' && (
+              <div className="flex flex-col h-full min-h-0 overflow-y-auto smooth-scroll-container">
+                <LanSyncView isPro={isPro} onUpgrade={handleProUpgrade} />
+              </div>
+            )}
+            {activeView === 'settings' && (
+              <div className="flex flex-col h-full min-h-0 overflow-y-auto smooth-scroll-container">
+                <SettingsView
+                  tier={isPro ? 'Pro' : 'Free'}
+                  role={currentRole}
+                  baseRole={
+                    user?.baseRole ||
+                    (user?.username === 'admin' || user?.email === 'admin@voltzity.com'
+                      ? 'admin'
+                      : user?.username === 'developer' || user?.email === 'dev@voltzity.com'
+                      ? 'developer'
+                      : currentRole)
+                  }
+                  isGuest={user?.provider === 'guest' || user?.uid === 'guest_user'}
+                  onOpenSubscription={handleProUpgrade}
+                  onChangeRole={
+                    user?.provider === 'guest' ||
+                    user?.uid === 'guest_user' ||
+                    (user?.baseRole !== 'developer' && user?.baseRole !== 'admin')
+                      ? undefined
+                      : handleChangeRole
+                  }
+                />
+              </div>
+            )}
+          </Suspense>
         </main>
       </div>
 

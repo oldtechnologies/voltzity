@@ -363,12 +363,12 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({ isPro = fa
               </span>
             </div>
 
-            {/* Desktop Telemetry Mirror */}
+            {/* Desktop Telemetry Mirror (Battery, CPU, Memory — ascending) */}
             <div className="grid grid-cols-3 gap-2 pt-1">
               <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-center">
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-medium">Desktop RAM</span>
-                <span className="text-xs font-bold font-mono text-emerald-600 dark:text-volt-400 block mt-0.5">
-                  {desktopRamPressure}%
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-medium">Host Battery</span>
+                <span className="text-xs font-bold font-mono text-slate-900 dark:text-white block mt-0.5">
+                  {desktopBatteryPercent}%
                 </span>
               </div>
 
@@ -380,9 +380,9 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({ isPro = fa
               </div>
 
               <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-center">
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-medium">Host Battery</span>
-                <span className="text-xs font-bold font-mono text-slate-900 dark:text-white block mt-0.5">
-                  {desktopBatteryPercent}%
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-medium">Desktop RAM</span>
+                <span className="text-xs font-bold font-mono text-emerald-600 dark:text-volt-400 block mt-0.5">
+                  {desktopRamPressure}%
                 </span>
               </div>
             </div>

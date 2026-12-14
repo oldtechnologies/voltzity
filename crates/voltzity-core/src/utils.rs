@@ -64,7 +64,15 @@ pub fn validate_user_path(raw_path: &Path) -> VoltzResult<PathBuf> {
         });
     }
 
-    if raw_path
+    let expanded_path = if let Some(rest) = raw_str.strip_prefix("~/") {
+        resolve_home_dir()?.join(rest)
+    } else if raw_str == "~" {
+        resolve_home_dir()?
+    } else {
+        raw_path.to_path_buf()
+    };
+
+    if expanded_path
         .components()
         .any(|c| matches!(c, Component::ParentDir))
     {
@@ -74,7 +82,7 @@ pub fn validate_user_path(raw_path: &Path) -> VoltzResult<PathBuf> {
         });
     }
 
-    let canonical = std::fs::canonicalize(raw_path).map_err(|e| VoltzError::StorageAnalysis {
+    let canonical = std::fs::canonicalize(&expanded_path).map_err(|e| VoltzError::StorageAnalysis {
         path: raw_str.into_owned(),
         reason: format!("Failed to canonicalize path: {}", e),
     })?;
@@ -116,11 +124,20 @@ pub fn validate_trash_path(raw_path: &Path) -> VoltzResult<PathBuf> {
     }
 
     if let Ok(home) = resolve_home_dir() {
-        if let Ok(canon_home) = std::fs::canonicalize(home) {
-            if canonical == canon_home {
+        if let Ok(canon_home) = std::fs::canonicalize(&home) {
+            let protected_user_roots = [
+                canon_home.clone(),
+                canon_home.join("Library"),
+                canon_home.join("Library/Caches"),
+                canon_home.join("Library/Application Support"),
+                canon_home.join("Downloads"),
+                canon_home.join("Desktop"),
+                canon_home.join("Documents"),
+            ];
+            if protected_user_roots.contains(&canonical) {
                 return Err(VoltzError::Trash {
                     path: canonical.display().to_string(),
-                    reason: "Refusing to trash user home directory root".to_string(),
+                    reason: "Refusing to trash protected user root directory".to_string(),
                 });
             }
         }

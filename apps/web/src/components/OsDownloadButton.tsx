@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { GlassButton } from '@voltzity/ui';
 import { Download, ChevronDown, Apple, Monitor, Smartphone, Terminal } from 'lucide-react';
 import { detectOs, OsDownloadInfo } from '../utils/osDetector';
 

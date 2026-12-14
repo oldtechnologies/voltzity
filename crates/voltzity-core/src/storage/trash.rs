@@ -81,16 +81,26 @@ pub fn safe_trash<P: AsRef<Path>>(path: P, dry_run: bool) -> VoltzResult<TrashRe
 pub fn safe_trash_batch<P: AsRef<Path>>(paths: &[P], dry_run: bool) -> VoltzResult<TrashResult> {
     let mut total_freed: u64 = 0;
     let mut processed_paths: Vec<PathBuf> = Vec::new();
+    let mut last_error: Option<VoltzError> = None;
 
     for p in paths {
         let path_ref: &Path = p.as_ref();
         if path_ref.exists() {
             let item_size = calculate_path_size(path_ref);
             if !dry_run {
-                delete_or_trash_path(path_ref)?;
+                if let Err(err) = delete_or_trash_path(path_ref) {
+                    last_error = Some(err);
+                    continue;
+                }
             }
             total_freed += item_size;
             processed_paths.push(path_ref.to_path_buf());
+        }
+    }
+
+    if processed_paths.is_empty() {
+        if let Some(err) = last_error {
+            return Err(err);
         }
     }
 

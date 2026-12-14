@@ -1,52 +1,26 @@
 import React, { useState } from 'react';
-import { MobileDashboardView } from './views/MobileDashboardView';
-import { MediaCleanerView } from './views/MediaCleanerView';
-import { MobileNetworkView } from './views/MobileNetworkView';
+import { MobileVitalsView } from './views/MobileVitalsView';
+import { MobileCleanupView } from './views/MobileCleanupView';
 import { RemoteControlView } from './views/RemoteControlView';
 import { MobileAutoPilotView } from './views/MobileAutoPilotView';
 import { MobileSettingsView } from './views/MobileSettingsView';
-import { MobileBatteryView } from './views/MobileBatteryView';
-import { MobileCpuView } from './views/MobileCpuView';
-import { MobileAppsView } from './views/MobileAppsView';
-import { MobileBrowserView } from './views/MobileBrowserView';
 import { MobileProfileModal, MobileUserProfile } from './components/MobileProfileModal';
 import { MobileAuthModal } from './components/MobileAuthModal';
 import { MobileSyncProvider } from './context/MobileSyncContext';
 import { VoltLogo, SubscriptionModal } from '@voltzity/ui';
 import {
-  Gauge,
-  Cpu,
-  Layers,
+  Activity,
+  Trash2,
   Bot,
   Settings,
-  BatteryCharging,
-  HardDrive,
-  Wifi,
-  AppWindow,
-  Compass,
   Smartphone,
   ChevronDown,
 } from 'lucide-react';
 
 /**
- * Mobile primary navigation surface identifiers.
+ * Mobile primary navigation surface identifiers matching Desktop's 4 categories.
  */
-export type MobileMainTab = 'dashboard' | 'system' | 'misc' | 'smart' | 'settings';
-
-/**
- * Sub-surfaces under the SYSTEM category (strictly alphabetized).
- */
-export type SystemSubTab = 'battery' | 'cpu' | 'memory' | 'network' | 'storage';
-
-/**
- * Sub-surfaces under the MISC category (strictly alphabetized).
- */
-export type MiscSubTab = 'apps' | 'browser';
-
-/**
- * Sub-surfaces under the SMART category (matching desktop Auto Pilot and Mobile Sync).
- */
-export type SmartSubTab = 'autopilot' | 'phone';
+export type MobileMainTab = 'vitals' | 'cleanup' | 'automation' | 'settings';
 
 /**
  * Default mobile user profile configuration for guest free-tier mode.
@@ -70,14 +44,10 @@ const DEFAULT_GUEST_USER: MobileUserProfile = {
  * @returns Mobile Shell React Element.
  */
 const MobileAppContent: React.FC = () => {
-  /** Active primary navigation surface */
-  const [activeTab, setActiveTab] = useState<MobileMainTab>('dashboard');
-  /** Active sub-view under the SYSTEM section */
-  const [systemTab, setSystemTab] = useState<SystemSubTab>('cpu');
-  /** Active sub-view under the MISC section */
-  const [miscTab, setMiscTab] = useState<MiscSubTab>('apps');
-  /** Active sub-view under the SMART section */
-  const [smartTab, setSmartTab] = useState<SmartSubTab>('autopilot');
+  /** Active primary navigation surface (starts on Vitals -> Battery, matching Desktop) */
+  const [activeTab, setActiveTab] = useState<MobileMainTab>('vitals');
+  /** Active sub-tab inside Automation (Pro-only) */
+  const [automationTab, setAutomationTab] = useState<'autopilot' | 'sync'>('autopilot');
   /** Profile modal visibility state */
   const [isProfileModalOpen, setIsProfileModalOpen] = useState<boolean>(false);
   /** Authentication modal visibility state */
@@ -173,51 +143,6 @@ const MobileAppContent: React.FC = () => {
    * @param subView - Target sub-view if applicable.
    * @returns void
    */
-  const handleNavigate = (
-    surface: 'system' | 'misc' | 'smart' | 'cleaner' | 'network' | 'settings',
-    subView?: string
-  ): void => {
-    if (surface === 'network') {
-      setActiveTab('system');
-      setSystemTab('network');
-      return;
-    }
-
-    if (surface === 'cleaner') {
-      setActiveTab('system');
-      setSystemTab('storage');
-      return;
-    }
-
-    if (surface === 'smart') {
-      setActiveTab('smart');
-      if (subView === 'phone') {
-        setSmartTab('phone');
-      } else {
-        setSmartTab('autopilot');
-      }
-      return;
-    }
-
-    if (surface === 'system') {
-      setActiveTab('system');
-      if (subView && ['battery', 'cpu', 'memory', 'network', 'storage'].includes(subView)) {
-        setSystemTab(subView as SystemSubTab);
-      }
-      return;
-    }
-
-    if (surface === 'misc') {
-      setActiveTab('misc');
-      if (subView && ['apps', 'browser'].includes(subView)) {
-        setMiscTab(subView as MiscSubTab);
-      }
-      return;
-    }
-
-    setActiveTab(surface as MobileMainTab);
-  };
-
   const isGuest: boolean = user.provider === 'guest';
 
   return (
@@ -270,135 +195,55 @@ const MobileAppContent: React.FC = () => {
         </div>
       </header>
 
-      {/* 2. Sub-Navigation Bar for SYSTEM Category */}
-      {activeTab === 'system' && (
-        <div className="border-b border-slate-200 dark:border-white/10 bg-slate-50/90 dark:bg-[#0c101c]/90 px-4 py-2 shrink-0">
-          <div className="w-full max-w-4xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {(['battery', 'cpu', 'memory', 'network', 'storage'] as SystemSubTab[]).map((tab: SystemSubTab) => {
-              const isActive: boolean = systemTab === tab;
-              const label: string = tab.charAt(0).toUpperCase() + tab.slice(1);
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setSystemTab(tab)}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                    isActive
-                      ? 'bg-emerald-600 text-white dark:bg-volt-400 dark:text-obsidian-950 font-bold shadow-sm dark:shadow-volt'
-                      : 'bg-white/80 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {tab === 'battery' && <BatteryCharging className="w-3 h-3" />}
-                  {tab === 'cpu' && <Cpu className="w-3 h-3" />}
-                  {tab === 'memory' && <Gauge className="w-3 h-3" />}
-                  {tab === 'network' && <Wifi className="w-3 h-3" />}
-                  {tab === 'storage' && <HardDrive className="w-3 h-3" />}
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Sub-Navigation Bar for MISC Category */}
-      {activeTab === 'misc' && (
-        <div className="border-b border-slate-200 dark:border-white/10 bg-slate-50/90 dark:bg-[#0c101c]/90 px-4 py-2 shrink-0">
-          <div className="w-full max-w-4xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {(['apps', 'browser'] as MiscSubTab[]).map((tab: MiscSubTab) => {
-              const isActive: boolean = miscTab === tab;
-              const label: string = tab.charAt(0).toUpperCase() + tab.slice(1);
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setMiscTab(tab)}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                    isActive
-                      ? 'bg-emerald-600 text-white dark:bg-volt-400 dark:text-obsidian-950 font-bold shadow-sm dark:shadow-volt'
-                      : 'bg-white/80 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {tab === 'apps' && <AppWindow className="w-3 h-3" />}
-                  {tab === 'browser' && <Compass className="w-3 h-3" />}
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Sub-Navigation Bar for SMART Category */}
-      {activeTab === 'smart' && (
-        <div className="border-b border-slate-200 dark:border-white/10 bg-slate-50/90 dark:bg-[#0c101c]/90 px-4 py-2 shrink-0">
-          <div className="w-full max-w-4xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setSmartTab('autopilot')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                smartTab === 'autopilot'
-                  ? 'bg-emerald-600 text-white dark:bg-volt-400 dark:text-obsidian-950 font-bold shadow-sm dark:shadow-volt'
-                  : 'bg-white/80 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Bot className="w-3 h-3" />
-              <span>Auto Pilot</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSmartTab('phone')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                smartTab === 'phone'
-                  ? 'bg-emerald-600 text-white dark:bg-volt-400 dark:text-obsidian-950 font-bold shadow-sm dark:shadow-volt'
-                  : 'bg-white/80 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Smartphone className="w-3 h-3" />
-              <span>Mobile Sync</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 3. Main Viewport Container (Adaptive Max-Width for Foldables and Tablets) */}
+      {/* 2. Main Viewport Container (Adaptive Max-Width for Foldables and Tablets) */}
       <main className="flex-1 overflow-y-auto p-4 bg-slate-100 dark:bg-[#070a10]">
         <div className="w-full max-w-4xl mx-auto space-y-4">
-          {activeTab === 'dashboard' && <MobileDashboardView onNavigate={handleNavigate} />}
+          {activeTab === 'vitals' && <MobileVitalsView />}
 
-          {activeTab === 'system' && (
-            <>
-              {systemTab === 'battery' && <MobileBatteryView />}
-              {systemTab === 'cpu' && <MobileCpuView />}
-              {systemTab === 'memory' && <MobileDashboardView onNavigate={handleNavigate} />}
-              {systemTab === 'network' && <MobileNetworkView />}
-              {systemTab === 'storage' && <MediaCleanerView />}
-            </>
-          )}
+          {activeTab === 'cleanup' && <MobileCleanupView />}
 
-          {activeTab === 'misc' && (
-            <>
-              {miscTab === 'apps' && <MobileAppsView />}
-              {miscTab === 'browser' && <MobileBrowserView />}
-            </>
-          )}
+          {activeTab === 'automation' && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAutomationTab('autopilot')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+                    automationTab === 'autopilot'
+                      ? 'bg-slate-900 text-white dark:bg-volt-400 dark:text-obsidian-950 font-bold shadow-sm'
+                      : 'bg-white/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  <span>Auto Pilot</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAutomationTab('sync')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+                    automationTab === 'sync'
+                      ? 'bg-slate-900 text-white dark:bg-volt-400 dark:text-obsidian-950 font-bold shadow-sm'
+                      : 'bg-white/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>Mobile Sync</span>
+                </button>
+              </div>
 
-          {activeTab === 'smart' && (
-            <>
-              {smartTab === 'autopilot' && (
+              {automationTab === 'autopilot' && (
                 <MobileAutoPilotView
                   role={user.role}
                   onUpgrade={handleProUpgrade}
                 />
               )}
-              {smartTab === 'phone' && (
+              {automationTab === 'sync' && (
                 <RemoteControlView
                   isPro={isPro}
                   onUpgrade={handleProUpgrade}
                 />
               )}
-            </>
+            </div>
           )}
 
           {activeTab === 'settings' && (
@@ -421,7 +266,7 @@ const MobileAppContent: React.FC = () => {
         </div>
       </main>
 
-      {/* 4. Bottom Mobile Navigation Bar (Centered & Flexible for Tablets/Duo) */}
+      {/* 3. Bottom Mobile Navigation Bar matching Desktop's 4 categories */}
       <nav
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 14px)' }}
         className="shrink-0 bg-white/95 dark:bg-[#0c101c]/95 backdrop-blur-xl border-t border-slate-200 dark:border-white/10 py-2 z-40 px-4"
@@ -429,54 +274,41 @@ const MobileAppContent: React.FC = () => {
         <div className="w-full max-w-xl mx-auto flex items-center justify-around">
           <button
             type="button"
-            onClick={() => setActiveTab('dashboard')}
+            onClick={() => setActiveTab('vitals')}
             className={`flex flex-col items-center gap-1 text-[10px] font-semibold transition-colors cursor-pointer ${
-              activeTab === 'dashboard'
+              activeTab === 'vitals'
                 ? 'text-emerald-600 dark:text-volt-400 font-bold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Gauge className="w-4 h-4" />
-            <span>Dashboard</span>
+            <Activity className="w-4 h-4" />
+            <span>Vitals</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setActiveTab('system')}
+            onClick={() => setActiveTab('cleanup')}
             className={`flex flex-col items-center gap-1 text-[10px] font-semibold transition-colors cursor-pointer ${
-              activeTab === 'system'
+              activeTab === 'cleanup'
                 ? 'text-emerald-600 dark:text-volt-400 font-bold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Cpu className="w-4 h-4" />
-            <span>System</span>
+            <Trash2 className="w-4 h-4" />
+            <span>Cleanup</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setActiveTab('misc')}
+            onClick={() => setActiveTab('automation')}
             className={`flex flex-col items-center gap-1 text-[10px] font-semibold transition-colors cursor-pointer ${
-              activeTab === 'misc'
-                ? 'text-emerald-600 dark:text-volt-400 font-bold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            <span>Misc</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('smart')}
-            className={`flex flex-col items-center gap-1 text-[10px] font-semibold transition-colors cursor-pointer ${
-              activeTab === 'smart'
+              activeTab === 'automation'
                 ? 'text-emerald-600 dark:text-volt-400 font-bold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Bot className="w-4 h-4" />
-            <span>Smart</span>
+            <span>Automation</span>
           </button>
 
           <button

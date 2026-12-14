@@ -1,6 +1,71 @@
 import { invoke } from '@tauri-apps/api/core';
 
 /**
+ * Single CPU core utilization snapshot returned inside `CpuTelemetryDto`.
+ */
+export interface CpuCoreTelemetryDto {
+  id: number;
+  core_type: 'Performance' | 'Efficiency' | 'Standard';
+  usage_percent: number;
+  frequency_mhz: number;
+}
+
+/**
+ * Live CPU telemetry snapshot returned by `get_cpu_telemetry`.
+ */
+export interface CpuTelemetryDto {
+  brand: string;
+  total_usage_percent: number;
+  logical_core_count: number;
+  physical_core_count: number;
+  performance_core_count: number;
+  efficiency_core_count: number;
+  cores: CpuCoreTelemetryDto[];
+}
+
+/**
+ * Single network interface throughput snapshot returned inside `NetworkTelemetryDto`.
+ */
+export interface NetworkInterfaceTelemetryDto {
+  name: string;
+  rx_bytes_per_sec: number;
+  tx_bytes_per_sec: number;
+  total_received_bytes: number;
+  total_transmitted_bytes: number;
+  mac_address: string;
+}
+
+/**
+ * Live network telemetry snapshot returned by `get_network_telemetry`.
+ */
+export interface NetworkTelemetryDto {
+  total_rx_bytes_per_sec: number;
+  total_tx_bytes_per_sec: number;
+  total_received_bytes: number;
+  total_transmitted_bytes: number;
+  interfaces: NetworkInterfaceTelemetryDto[];
+}
+
+/**
+ * Safety whitelist response returned by `get_safety_whitelist`.
+ */
+export interface SafetyWhitelistDto {
+  system_apps: string[];
+  pinned_apps: string[];
+}
+
+/**
+ * Update check response returned by `check_for_updates`.
+ */
+export interface UpdateCheckResultDto {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  download_url: string | null;
+  message: string;
+}
+
+/**
  * Memory telemetry snapshot returned by `get_memory_telemetry`.
  */
 export interface MemoryTelemetryDto {
@@ -26,6 +91,8 @@ export interface BatteryTelemetryDto {
   temperature_celsius: number;
   power_watts: number;
   condition: string;
+  design_capacity_mah?: number;
+  nominal_capacity_mah?: number;
 }
 
 /**
@@ -120,8 +187,31 @@ export interface ConnectedDeviceDto {
  * Centralizes all `invoke` calls so views remain decoupled from transport details and easily testable.
  */
 export const voltzService = {
+  /** Returns built-in system apps and user-pinned whitelist apps. */
+  getSafetyWhitelist: (): Promise<SafetyWhitelistDto> => invoke('get_safety_whitelist'),
+
+  /** Pins an application name to the hibernation safety whitelist. */
+  addWhitelistApp: (appName: string): Promise<string[]> =>
+    invoke('add_whitelist_app', { appName }),
+
+  /** Removes a user-pinned application from the safety whitelist. */
+  removeWhitelistApp: (appName: string): Promise<string[]> =>
+    invoke('remove_whitelist_app', { appName }),
+
+  /** Checks for a newer Voltzity Desktop release. */
+  checkForUpdates: (): Promise<UpdateCheckResultDto> => invoke('check_for_updates'),
+
+  /** Restarts the desktop application. */
+  restartApplication: (): Promise<void> => invoke('restart_application'),
+
   /** Fetches live memory telemetry. */
   getMemoryTelemetry: (): Promise<MemoryTelemetryDto> => invoke('get_memory_telemetry'),
+
+  /** Fetches live CPU utilization (average across all cores and per-core metrics). */
+  getCpuTelemetry: (): Promise<CpuTelemetryDto> => invoke('get_cpu_telemetry'),
+
+  /** Fetches live network interface throughput and cumulative transfer metrics. */
+  getNetworkTelemetry: (): Promise<NetworkTelemetryDto> => invoke('get_network_telemetry'),
 
   /** Fetches live battery telemetry. */
   getBatteryTelemetry: (): Promise<BatteryTelemetryDto> => invoke('get_battery_telemetry'),

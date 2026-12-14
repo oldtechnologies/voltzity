@@ -113,6 +113,7 @@ export const InteractiveDemoHud: React.FC = () => {
             <GlassButton
               size="sm"
               variant={isChromeFrozen ? 'volt' : 'secondary'}
+              className="w-28 justify-center shrink-0"
               icon={isChromeFrozen ? <Play className="w-3 h-3 fill-current" /> : <Pause className="w-3 h-3" />}
               onClick={() => setIsChromeFrozen(!isChromeFrozen)}
             >
@@ -130,7 +131,7 @@ export const InteractiveDemoHud: React.FC = () => {
               <div className="text-[11px] text-slate-400">Preserves tab bar; reloads on click</div>
             </div>
 
-            <GlassButton size="sm" variant="secondary" onClick={handleDiscardTabs}>
+            <GlassButton size="sm" variant="secondary" className="w-28 justify-center shrink-0" onClick={handleDiscardTabs}>
               Discard Idle
             </GlassButton>
           </div>

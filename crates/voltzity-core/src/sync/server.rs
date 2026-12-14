@@ -330,25 +330,55 @@ async fn handle_connection(stream: TcpStream, peer: SocketAddr, state: Arc<LanSe
     };
 
     let (mut write, mut read) = ws_stream.split();
+    let mut is_paired_session = false;
+    let mut telemetry_engine = crate::telemetry::TelemetryEngine::new();
+    let mut telemetry_tick = tokio::time::interval_at(
+        tokio::time::Instant::now() + tokio::time::Duration::from_secs(3),
+        tokio::time::Duration::from_secs(3),
+    );
+    telemetry_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
-    while let Some(msg_result) = read.next().await {
-        let msg = match msg_result {
-            Ok(Message::Text(t)) => t,
-            Ok(Message::Close(_)) => break,
-            Err(e) => {
-                warn!("WebSocket read error from {}: {}", peer, e);
-                break;
+    loop {
+        tokio::select! {
+            _ = telemetry_tick.tick(), if is_paired_session => {
+                let mem = telemetry_engine.get_memory_snapshot();
+                let cpu = telemetry_engine.get_cpu_snapshot();
+                let batt = telemetry_engine.get_battery_snapshot();
+                let update = SyncMessage::TelemetryUpdate {
+                    memory: mem,
+                    cpu_percent: cpu.total_usage_percent,
+                    battery_percent: batt.charge_percent,
+                    top_apps: Vec::new(),
+                };
+                if let Ok(json_str) = serde_json::to_string(&update) {
+                    if let Err(e) = write.send(Message::Text(json_str.into())).await {
+                        warn!("Failed to push TelemetryUpdate to {}: {}", peer, e);
+                        break;
+                    }
+                }
             }
-            _ => continue,
-        };
+            maybe_msg = read.next() => {
+                let msg_result = match maybe_msg {
+                    Some(res) => res,
+                    None => break,
+                };
+                let msg = match msg_result {
+                    Ok(Message::Text(t)) => t,
+                    Ok(Message::Close(_)) => break,
+                    Err(e) => {
+                        warn!("WebSocket read error from {}: {}", peer, e);
+                        break;
+                    }
+                    _ => continue,
+                };
 
-        let sync_msg = match serde_json::from_str::<SyncMessage>(&msg) {
-            Ok(m) => m,
-            Err(e) => {
-                warn!("Ignoring malformed SyncMessage from {}: {}", peer, e);
-                continue;
-            }
-        };
+                let sync_msg = match serde_json::from_str::<SyncMessage>(&msg) {
+                    Ok(m) => m,
+                    Err(e) => {
+                        warn!("Ignoring malformed SyncMessage from {}: {}", peer, e);
+                        continue;
+                    }
+                };
 
         let response_opt: Option<SyncMessage> = match sync_msg {
             SyncMessage::AccountConnect {
@@ -488,11 +518,16 @@ async fn handle_connection(stream: TcpStream, peer: SocketAddr, state: Arc<LanSe
         };
 
         if let Some(resp) = response_opt {
+            if matches!(resp, SyncMessage::PairResponse { success: true, .. }) {
+                is_paired_session = true;
+            }
             if let Ok(json_str) = serde_json::to_string(&resp) {
                 if let Err(e) = write.send(Message::Text(json_str.into())).await {
                     warn!("Failed to send WebSocket response to {}: {}", peer, e);
                     break;
                 }
+            }
+        }
             }
         }
     }

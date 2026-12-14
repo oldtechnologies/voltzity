@@ -27,7 +27,6 @@ interface ProcessGroupDisplay {
   cpuPercent: number;
   isHibernated: boolean;
   isProtected: boolean;
-  sleepPolicy?: 'smart' | 'aggressive' | 'never';
 }
 
 /** Display model for installed applications and leftover files */
@@ -119,26 +118,6 @@ const DEFAULT_APP_PERMISSIONS: AppPermissionDisplay[] = [
   },
 ];
 
-/** Default universal macOS apps for active process fallback */
-const DEFAULT_MAC_APPS: ProcessGroupDisplay[] = [
-  { name: 'Safari', pid: 1420, count: 7, memoryMb: 1450, cpuPercent: 1.8, isHibernated: false, isProtected: false, sleepPolicy: 'smart' },
-  { name: 'Visual Studio Code', pid: 1580, count: 11, memoryMb: 1120, cpuPercent: 1.2, isHibernated: false, isProtected: false, sleepPolicy: 'aggressive' },
-  { name: 'Slack', pid: 1820, count: 6, memoryMb: 890, cpuPercent: 0.9, isHibernated: false, isProtected: false, sleepPolicy: 'smart' },
-  { name: 'Terminal', pid: 1690, count: 2, memoryMb: 240, cpuPercent: 0.2, isHibernated: false, isProtected: true, sleepPolicy: 'never' },
-  { name: 'Finder', pid: 305, count: 1, memoryMb: 180, cpuPercent: 0.1, isHibernated: false, isProtected: true, sleepPolicy: 'never' },
-  { name: 'WindowServer', pid: 198, count: 1, memoryMb: 480, cpuPercent: 4.1, isHibernated: false, isProtected: true, sleepPolicy: 'never' },
-];
-
-/** Default installed applications for uninstaller & offloader fallback */
-const DEFAULT_INSTALLED_APPS: InstalledAppDisplay[] = [
-  { id: 'xcode', name: 'Xcode', path: '/Applications/Xcode.app', appSizeMb: 12400, leftoverMb: 18200, totalSizeMb: 30600 },
-  { id: 'vscode', name: 'Visual Studio Code', path: '/Applications/Visual Studio Code.app', appSizeMb: 420, leftoverMb: 2840, totalSizeMb: 3260 },
-  { id: 'slack', name: 'Slack', path: '/Applications/Slack.app', appSizeMb: 380, leftoverMb: 1480, totalSizeMb: 1860 },
-  { id: 'spotify', name: 'Spotify', path: '/Applications/Spotify.app', appSizeMb: 260, leftoverMb: 1120, totalSizeMb: 1380 },
-  { id: 'docker', name: 'Docker Desktop', path: '/Applications/Docker.app', appSizeMb: 1850, leftoverMb: 4900, totalSizeMb: 6750 },
-  { id: 'zoom', name: 'Zoom.us', path: '/Applications/zoom.us.app', appSizeMb: 210, leftoverMb: 640, totalSizeMb: 850 },
-];
-
 /**
  * Props for AppsView component.
  */
@@ -163,8 +142,8 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   /** Active page index for standardized pagination (25 items/page) */
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [apps, setApps] = useState<ProcessGroupDisplay[]>(DEFAULT_MAC_APPS);
-  const [installedApps, setInstalledApps] = useState<InstalledAppDisplay[]>(DEFAULT_INSTALLED_APPS);
+  const [apps, setApps] = useState<ProcessGroupDisplay[]>([]);
+  const [installedApps, setInstalledApps] = useState<InstalledAppDisplay[]>([]);
   const [appPermissions] = useState<AppPermissionDisplay[]>(DEFAULT_APP_PERMISSIONS);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [isScanningUninstaller, setIsScanningUninstaller] = useState<boolean>(false);
@@ -217,7 +196,6 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
             cpuPercent: parseFloat(Number(cpuVal).toFixed(1)),
             isHibernated: Boolean(p.is_hibernated || p.status === 'Hibernated' || p.status === 'Stopped'),
             isProtected: Boolean(p.is_protected),
-            sleepPolicy: p.is_protected ? 'never' : 'smart',
           };
         });
         setApps(mapped);
@@ -353,14 +331,6 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
     } finally {
       setIsHibernatingAll(false);
     }
-  };
-
-  /** Sets custom sleep policy per app */
-  const setAppSleepPolicy = (pid: number, policy: 'smart' | 'aggressive' | 'never') => {
-    Logger.info('AppsView', `Set sleep policy for PID ${pid} to ${policy}`);
-    setApps((prev) =>
-      prev.map((a) => (a.pid === pid ? { ...a, sleepPolicy: policy } : a))
-    );
   };
 
   /** Handles App Uninstallation */
@@ -565,9 +535,9 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
               </span>
             </div>
             <div className="h-14 p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 flex flex-col justify-between min-w-0">
-              <span className="text-slate-500 dark:text-slate-400 text-[10px] block truncate">Protected</span>
+              <span className="text-slate-500 dark:text-slate-400 text-[10px] block truncate">System</span>
               <span className="font-bold text-emerald-600 dark:text-volt-400 text-xs font-mono block">
-                {apps.filter((a) => a.isProtected).length} Systems
+                {apps.filter((a) => a.isProtected).length} Apps
               </span>
             </div>
           </div>
@@ -650,23 +620,23 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
             </button>
           </div>
 
-          {/* Search Field */}
-          <div className="relative w-full sm:w-56 shrink-0">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Filter applications..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-volt-400"
-            />
-          </div>
+          {/* Top-right Refresh Button */}
+          <button
+            type="button"
+            onClick={handleRefreshTab}
+            disabled={isRefreshing}
+            className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+            title="Refresh application list"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-emerald-600 dark:text-volt-400' : ''}`} />
+            <span>Refresh</span>
+          </button>
         </div>
         {/* Tab 1: Active Processes & Hibernation */}
         {activeTab === 'processes' && (
           <div className="flex-1 min-h-0 flex flex-col">
-            {/* Standardized Subheader: Symmetrical vertical padding */}
-            <div className="flex items-center justify-between py-3.5 my-0.5 border-b border-slate-200 dark:border-white/10 shrink-0">
+            {/* Standardized Subheader with Filter Search Pane */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 py-3.5 my-0.5 border-b border-slate-200 dark:border-white/10 shrink-0">
               <div>
                 <h4 className="text-xs font-bold text-slate-900 dark:text-white">
                   Running macOS Applications ({filteredActive.length})
@@ -676,16 +646,16 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={handleRefreshTab}
-                disabled={isRefreshing}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
-                title="Refresh active process list"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-emerald-600 dark:text-volt-400' : ''}`} />
-                <span>Refresh</span>
-              </button>
+              <div className="relative w-full sm:w-56 shrink-0">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Filter applications..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-volt-400"
+                />
+              </div>
             </div>
 
             <div
@@ -715,7 +685,7 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
                           <span>{app.name}</span>
                           {app.isProtected && (
                             <span className="text-[10px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1 font-semibold px-1.5 py-0.2 rounded bg-emerald-100/70 dark:bg-emerald-500/10 border border-emerald-300/70 dark:border-emerald-500/20">
-                              <ShieldCheck className="w-3 h-3 inline" /> Protected
+                              <ShieldCheck className="w-3 h-3 inline" /> System
                             </span>
                           )}
                         </div>
@@ -727,47 +697,10 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
 
                     <div className="flex items-center gap-2 shrink-0 self-end md:self-auto">
                       {!app.isProtected && (
-                        <div className="flex items-center p-1 rounded-lg bg-slate-200/70 dark:bg-white/5 text-[11px]">
-                          <button
-                            type="button"
-                            onClick={() => setAppSleepPolicy(app.pid, 'smart')}
-                            className={`px-2 py-1 rounded-md font-semibold transition-all cursor-pointer ${
-                              app.sleepPolicy === 'smart' || !app.sleepPolicy
-                                ? 'bg-white dark:bg-white/20 text-slate-900 dark:text-white shadow-sm font-bold'
-                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                            }`}
-                          >
-                            Smart (15m)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setAppSleepPolicy(app.pid, 'aggressive')}
-                            className={`px-2 py-1 rounded-md font-semibold transition-all cursor-pointer ${
-                              app.sleepPolicy === 'aggressive'
-                                ? 'bg-white dark:bg-white/20 text-slate-900 dark:text-white shadow-sm font-bold'
-                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                            }`}
-                          >
-                            Aggressive
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setAppSleepPolicy(app.pid, 'never')}
-                            className={`px-2 py-1 rounded-md font-semibold transition-all cursor-pointer ${
-                              app.sleepPolicy === 'never'
-                                ? 'bg-white dark:bg-white/20 text-slate-900 dark:text-white shadow-sm font-bold'
-                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                            }`}
-                          >
-                            Never Sleep
-                          </button>
-                        </div>
-                      )}
-
-                      {!app.isProtected && (
                         <GlassButton
                           size="sm"
                           variant={app.isHibernated ? 'volt' : 'secondary'}
+                          className="w-28 justify-center"
                           icon={app.isHibernated ? <Play className="w-3 h-3 fill-current" /> : <Pause className="w-3 h-3" />}
                           onClick={() => toggleFreeze(app)}
                         >
@@ -844,16 +777,6 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2 truncate">
                           <span>{app.name}</span>
-                          {app.isHibernated && (
-                            <span className="text-[10px] text-cyan-700 dark:text-cyan-400 flex items-center gap-1 font-semibold px-1.5 py-0.2 rounded bg-cyan-100/70 dark:bg-cyan-500/10 border border-cyan-300/70 dark:border-cyan-500/20">
-                              Hibernated
-                            </span>
-                          )}
-                          {!app.isHibernated && (
-                            <span className="text-[10px] text-amber-700 dark:text-amber-400 font-semibold px-1.5 py-0.2 rounded bg-amber-100/70 dark:bg-amber-500/10 border border-amber-300/70 dark:border-amber-500/20">
-                              Idle Background
-                            </span>
-                          )}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
                           {app.count} {app.count === 1 ? 'process' : 'processes'} • CPU {app.cpuPercent}% • Memory {formatMegabytes(app.memoryMb)}
@@ -865,6 +788,7 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
                       <GlassButton
                         size="sm"
                         variant={app.isHibernated ? 'volt' : 'secondary'}
+                        className="w-28 justify-center"
                         icon={app.isHibernated ? <Play className="w-3 h-3 fill-current" /> : <Pause className="w-3 h-3" />}
                         onClick={() => toggleFreeze(app)}
                       >

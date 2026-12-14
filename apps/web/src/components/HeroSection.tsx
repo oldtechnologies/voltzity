@@ -1,7 +1,6 @@
 import React from 'react';
 import { OsDownloadButton } from './OsDownloadButton';
-import { GlassButton } from '@voltzity/ui';
-import { Sparkles, Cpu, Layers, HardDrive, Smartphone, ShieldCheck } from 'lucide-react';
+import { Sparkles, Cpu, Layers, HardDrive, Smartphone } from 'lucide-react';
 
 export const HeroSection: React.FC = () => {
   return (

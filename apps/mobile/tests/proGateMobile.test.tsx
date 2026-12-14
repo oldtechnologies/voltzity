@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
@@ -64,17 +63,16 @@ describe('Mobile PRO-Only Feature Gating', () => {
     expect(handleUpgrade).not.toHaveBeenCalled();
   });
 
-  it('MobileAutoPilotView blocks profile and sync clicks and invokes onUpgrade when locked', () => {
+  it('MobileAutoPilotView blocks rule and New Rule clicks and invokes onUpgrade when locked', () => {
     const handleUpgrade = vi.fn();
     render(<MobileAutoPilotView role="free" onUpgrade={handleUpgrade} />);
 
     expect(screen.getByText(/Auto-Pilot is PRO Only/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Battery'));
-    fireEvent.click(screen.getByText('Sync'));
+    fireEvent.click(screen.getByText('Auto Low Power / Eco-Mode'));
+    fireEvent.click(screen.getByText('New Rule'));
     fireEvent.click(screen.getByText(/Unlock PRO/i));
 
     expect(handleUpgrade).toHaveBeenCalledTimes(3);
-    expect(screen.queryByText(/Synchronized rules with desktop/i)).not.toBeInTheDocument();
   });
 });

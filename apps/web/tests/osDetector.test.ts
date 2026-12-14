@@ -3,8 +3,6 @@ import { detectOs } from '../src/utils/osDetector';
 
 describe('osDetector', () => {
   it('detects macOS Apple Silicon (ARM64)', () => {
-    const ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-    const plat = 'MacIntel';
     // When navigator.maxTouchPoints > 0 or ua has aarch64
     const res = detectOs('Mozilla/5.0 (Macintosh; ARM64 Mac OS X 14_0)', 'MacIntel');
     expect(res.os).toBe('macOS');

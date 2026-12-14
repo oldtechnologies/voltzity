@@ -42,16 +42,20 @@ pub fn run() {
             AutoPilotDatabase::in_memory().expect("Failed to initialize fallback database")
         });
 
+    let hibernation = std::sync::Arc::new(HibernationManager::new());
+    for pinned_app in commands::load_persisted_whitelist() {
+        hibernation.whitelist().pin_app(&pinned_app);
+    }
+
     let app_state = AppState {
         telemetry: std::sync::Arc::new(std::sync::Mutex::new(TelemetryEngine::new())),
-        hibernation: std::sync::Arc::new(HibernationManager::new()),
+        hibernation,
         db: std::sync::Arc::new(db),
         license: LicenseManager::new(),
         lan_state,
     };
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(app_state)
         .setup(|app| {
             tray::setup_tray(app.handle())?;
@@ -72,6 +76,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_memory_telemetry,
+            get_cpu_telemetry,
+            get_network_telemetry,
             get_battery_telemetry,
             get_process_telemetry,
             freeze_app_process,
@@ -102,6 +108,11 @@ pub fn run() {
             record_optimization_action,
             start_window_drag,
             scan_detailed_junk,
+            get_safety_whitelist,
+            add_whitelist_app,
+            remove_whitelist_app,
+            check_for_updates,
+            restart_application,
         ])
         .build(tauri::generate_context!())
         .expect("Error while building Voltzity Desktop application")

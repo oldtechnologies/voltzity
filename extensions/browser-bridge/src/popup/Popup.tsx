@@ -1,19 +1,42 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { GlassCard, GlassButton, StatusIndicator } from '@voltzity/ui';
 import { Shield, RefreshCw } from 'lucide-react';
 
 export const Popup: React.FC = () => {
-  const [discardedTabs, setDiscardedTabs] = useState(12);
-  const [freedMb, setFreedMb] = useState(1240);
+  const [discardedTabs, setDiscardedTabs] = useState(0);
+  const [totalTabs, setTotalTabs] = useState(0);
   const [isDiscarding, setIsDiscarding] = useState(false);
 
-  const handleDiscardNow = () => {
+  const refreshTabCounts = useCallback(async () => {
+    if (typeof chrome === 'undefined' || !chrome.tabs?.query) return;
+    try {
+      const tabs = await chrome.tabs.query({});
+      setTotalTabs(tabs.length);
+      setDiscardedTabs(tabs.filter((t) => Boolean(t.discarded)).length);
+    } catch {
+      // Ignore outside browser extension runtime
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshTabCounts();
+  }, [refreshTabCounts]);
+
+  const handleDiscardNow = async () => {
     setIsDiscarding(true);
-    setTimeout(() => {
-      setDiscardedTabs((prev) => prev + 5);
-      setFreedMb((prev) => prev + 520);
+    try {
+      if (typeof chrome !== 'undefined' && chrome.tabs?.query && chrome.tabs?.discard) {
+        const tabs = await chrome.tabs.query({});
+        for (const tab of tabs) {
+          if (tab.id !== undefined && !tab.active && !tab.pinned && !tab.audible && !tab.discarded) {
+            await chrome.tabs.discard(tab.id).catch(() => {});
+          }
+        }
+        await refreshTabCounts();
+      }
+    } finally {
       setIsDiscarding(false);
-    }, 800);
+    }
   };
 
   return (
@@ -26,7 +49,7 @@ export const Popup: React.FC = () => {
           </div>
           <span className="font-bold text-xs tracking-wide">Voltzity Tab Bridge</span>
         </div>
-        <StatusIndicator status="online" label="Connected" />
+        <StatusIndicator status="online" label="Active" />
       </div>
 
       {/* Metrics Card */}
@@ -39,10 +62,10 @@ export const Popup: React.FC = () => {
         </div>
         <div className="text-right">
           <span className="text-[10px] text-slate-400 uppercase tracking-wider block">
-            Memory Freed
+            Total Open Tabs
           </span>
           <span className="text-2xl font-extrabold text-volt-400">
-            {(freedMb / 1024).toFixed(2)} GB
+            {totalTabs}
           </span>
         </div>
       </GlassCard>

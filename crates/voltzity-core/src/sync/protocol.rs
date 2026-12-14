@@ -64,6 +64,10 @@ pub enum SyncMessage {
     TelemetryUpdate {
         /// Live RAM memory snapshot.
         memory: MemorySnapshot,
+        /// Live all-core average CPU utilization percentage (0.0 to 100.0).
+        cpu_percent: f32,
+        /// Live battery charge percentage (0 to 100).
+        battery_percent: u32,
         /// Top resource-consuming application groups.
         top_apps: Vec<AppProcessGroup>,
     },
