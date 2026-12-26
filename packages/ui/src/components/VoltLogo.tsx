@@ -1,4 +1,6 @@
 import React from 'react';
+import darkLogo from '../assets/voltzity-dark.png';
+import lightLogo from '../assets/voltzity-light.png';
 
 /**
  * Props for the VoltLogo component.
@@ -8,15 +10,15 @@ export interface VoltLogoProps {
   size?: number;
   /** Additional CSS class names. */
   className?: string;
-  /** Whether to render with radiant pulse glow. */
+  /** Whether to render with subtle ambient glow. */
   withGlow?: boolean;
 }
 
 /**
- * Signature Voltzity High-Voltage Electric Emblem.
+ * Signature Voltzity microchip emblem (theme-aware for light & dark modes).
  *
  * @param props - Customization dimensions and glow.
- * @returns Stylized SVG lightning bolt emblem.
+ * @returns Theme-aware logo emblem.
  */
 export const VoltLogo: React.FC<VoltLogoProps> = ({
   size = 28,
@@ -30,26 +32,25 @@ export const VoltLogo: React.FC<VoltLogoProps> = ({
     >
       {withGlow && (
         <span
-          className="absolute inset-0 rounded-full bg-yellow-400/25 blur-md pointer-events-none transform scale-110"
+          className="absolute inset-0 rounded-full bg-emerald-400/20 dark:bg-sky-400/25 blur-md pointer-events-none transform scale-110"
         />
       )}
-      <svg
+      <img
+        src={lightLogo}
+        alt="Voltzity"
         width={size}
         height={size}
-        viewBox="0 0 32 32"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="relative z-10"
-      >
-        {/* Backgroundless Yellow Voltage Emblem with Black Border (invariant across themes) */}
-        <path
-          d="M17.5 3.5L6.5 17.5H15.5L14 28.5L25.5 14.5H16.5L17.5 3.5Z"
-          fill="#FACC15"
-          stroke="#000000"
-          strokeWidth="1.75"
-          strokeLinejoin="round"
-        />
-      </svg>
+        className="relative z-10 w-full h-full object-contain dark:hidden select-none"
+        draggable={false}
+      />
+      <img
+        src={darkLogo}
+        alt="Voltzity"
+        width={size}
+        height={size}
+        className="relative z-10 hidden w-full h-full object-contain dark:block select-none"
+        draggable={false}
+      />
     </div>
   );
 };

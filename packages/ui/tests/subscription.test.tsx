@@ -6,12 +6,14 @@ import { EditSubscriptionModal } from '../src/components/EditSubscriptionModal';
 import { VoltLogo } from '../src/components/VoltLogo';
 
 describe('VoltLogo Component', () => {
-  it('renders SVG with requested dimensions', () => {
+  it('renders theme-aware logo images with requested dimensions', () => {
     const { container } = render(<VoltLogo size={36} withGlow={true} />);
-    const svg = container.querySelector('svg');
-    expect(svg).toBeInTheDocument();
-    expect(svg).toHaveAttribute('width', '36');
-    expect(svg).toHaveAttribute('height', '36');
+    const imgs = container.querySelectorAll('img');
+    expect(imgs).toHaveLength(2);
+    imgs.forEach((img) => {
+      expect(img).toHaveAttribute('width', '36');
+      expect(img).toHaveAttribute('height', '36');
+    });
   });
 });
 
