@@ -9,6 +9,7 @@ use crate::telemetry::{capture_live_battery, TelemetryEngine};
 use chrono::Local;
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
 use std::process::Command;
 
 /// Gathers comprehensive system diagnostics, telemetry, and log files,
@@ -117,11 +118,10 @@ pub fn generate_diagnostics_bundle(home_override: Option<&Path>) -> VoltzResult<
     }
 
     // 4. Create ZIP archive in Downloads
-    let zip_filename = format!("{}.zip", bundle_name);
-    let output_zip_path = downloads_dir.join(&zip_filename);
-
     #[cfg(target_os = "macos")]
     {
+        let zip_filename = format!("{}.zip", bundle_name);
+        let output_zip_path = downloads_dir.join(&zip_filename);
         let status = Command::new("/usr/bin/zip")
             .args(["-r", "-q"])
             .arg(&output_zip_path)
@@ -151,23 +151,24 @@ pub fn generate_diagnostics_bundle(home_override: Option<&Path>) -> VoltzResult<
                 ))));
             }
         }
+
+        // Clean up staging directory
+        let _ = fs::remove_dir_all(&temp_staging_dir);
+
+        log_info(
+            "Diagnostics",
+            &format!("Successfully created diagnostics archive at {:?}", output_zip_path),
+        );
+
+        Ok(output_zip_path)
     }
 
     #[cfg(not(target_os = "macos"))]
     {
+        let _ = (downloads_dir, bundle_name);
         let _ = fs::remove_dir_all(&temp_staging_dir);
-        return Err(VoltzError::Config(
+        Err(VoltzError::Config(
             "Diagnostics archive creation is only supported on macOS".to_string(),
-        ));
+        ))
     }
-
-    // Clean up staging directory
-    let _ = fs::remove_dir_all(&temp_staging_dir);
-
-    log_info(
-        "Diagnostics",
-        &format!("Successfully created diagnostics archive at {:?}", output_zip_path),
-    );
-
-    Ok(output_zip_path)
 }
