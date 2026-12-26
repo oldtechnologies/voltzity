@@ -37,6 +37,7 @@ src-tauri/target/
 graphify-out/
 .idea/
 local.properties
+keystore.properties
 *.sqlite
 *.db
 *.swp
