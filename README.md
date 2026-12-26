@@ -2,6 +2,11 @@
 
 **Voltzity** is a cross-platform system optimization, memory hibernation, and storage hygiene suite built with **Rust**, **Tauri v2**, **React**, and **TypeScript**.
 
+- **Website:** [voltzity.com](https://voltzity.com)
+- **Docs:** [voltzity.com/docs](https://voltzity.com/docs)
+- **Downloads:** [GitHub Releases](https://github.com/oldtechnologies/voltzity/releases)
+- **Support:** [voltzity.com/support](https://voltzity.com/support) · `support@voltzity.com`
+
 ---
 
 ## Monorepo Architecture
@@ -73,8 +78,9 @@ pnpm -r --if-present build
 
 ---
 
-## Security, License & Contributing
+## Security, Legal & Contributing
 
 - **License:** Free core is licensed under the [GNU General Public License v3.0](LICENSE). Commercial and App Store distributions are licensed separately by **Old Technologies**.
+- **Privacy & Terms:** [Privacy Policy](https://voltzity.com/privacy) · [Terms of Service](https://voltzity.com/terms) · [Delete Account](https://voltzity.com/delete-account)
 - **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) (includes our dual-license CLA).
-- **Security:** Please report vulnerabilities privately per [SECURITY.md](SECURITY.md).
+- **Security:** Please report vulnerabilities privately per [SECURITY.md](SECURITY.md) (`support@voltzity.com`).

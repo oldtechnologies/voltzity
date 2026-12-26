@@ -3,6 +3,11 @@ import { useTheme, VoltLogo } from '@voltzity/ui';
 import { Sun, Moon, Monitor } from 'lucide-react';
 import { HEADER_NAV, SITE_CONFIG } from '../config/site';
 
+interface HeaderProps {
+  currentPath: string;
+  onNavigate: (path: string) => void;
+}
+
 const THEME_LABELS = {
   system: 'System',
   light: 'Light',
@@ -12,7 +17,7 @@ const THEME_LABELS = {
 /**
  * Sticky 64px top header matching the OldTech / Sifony / Locution spec.
  */
-export const Header: React.FC = () => {
+export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
   const { theme, setTheme } = useTheme();
 
   const handleCycleTheme = () => {
@@ -20,10 +25,20 @@ export const Header: React.FC = () => {
     setTheme(next);
   };
 
+  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string, external: boolean) => {
+    if (external) return;
+    e.preventDefault();
+    onNavigate(href);
+  };
+
   return (
     <header className="site-header">
       <div className="site-header__inner">
-        <a href="/" className="brand-link">
+        <a
+          href="/"
+          className="brand-link"
+          onClick={(e) => handleLinkClick(e, '/', false)}
+        >
           <VoltLogo size={28} />
           <span>{SITE_CONFIG.name}</span>
         </a>
@@ -34,7 +49,10 @@ export const Header: React.FC = () => {
               <a
                 key={item.label}
                 href={item.href}
-                className="header-nav-link"
+                onClick={(e) => handleLinkClick(e, item.href, item.external)}
+                className={`header-nav-link ${
+                  currentPath === item.href ? 'header-nav-link--active' : ''
+                }`}
                 {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
               >
                 {item.label}

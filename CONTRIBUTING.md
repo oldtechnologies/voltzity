@@ -37,7 +37,7 @@ pnpm -r --if-present build
 - Keep **Free core** tools cleanly separated from **Pro-only** modules (`crates/voltzity-core/src/license/entitlement.rs`).
 - Do not introduce unnecessary permissions in Tauri capabilities or browser extension manifests.
 - Follow existing code style and add focused unit tests for behavioral changes.
-- Report security issues privately per [SECURITY.md](SECURITY.md) — never open public issues for vulnerabilities.
+- Report security issues privately per [SECURITY.md](SECURITY.md) - never open public issues for vulnerabilities.
 
 ## Contributor License Agreement (CLA)
 

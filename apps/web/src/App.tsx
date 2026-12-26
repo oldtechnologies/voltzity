@@ -1,67 +1,64 @@
-import React from 'react';
-import { Activity, Trash2, Bot } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Header } from './components/Header';
-import { HeroSection } from './components/HeroSection';
-import { PricingTable } from './components/PricingTable';
 import { Footer } from './components/Footer';
+import { HomePage } from './pages/HomePage';
+import { DocsPage } from './pages/DocsPage';
+import { SupportPage } from './pages/SupportPage';
+import { DeleteAccountPage, PrivacyPage, TermsPage } from './pages/LegalPages';
 
-const PRODUCT_PILLARS = [
-  {
-    title: 'Vitals (Free)',
-    description:
-      'Track Battery health, CPU load, Memory pressure, and Network speed. Pause or resume power-hungry apps in one click.',
-    icon: Activity,
-  },
-  {
-    title: 'Cleanup (Free)',
-    description:
-      'Hibernate idle background apps, inspect disk usage visually, and move safe-to-remove caches to Trash without breaking apps.',
-    icon: Trash2,
-  },
-  {
-    title: 'Auto Pilot & Sync (Pro)',
-    description:
-      'Set automatic battery, memory, and Global App Sleep rules, and monitor or control your computer from your phone over Wi-Fi.',
-    icon: Bot,
-  },
-] as const;
+function normalizePath(raw: string): string {
+  const cleaned = raw.replace(/\.html$/i, '').replace(/\/+$/, '');
+  return cleaned === '' ? '/' : cleaned;
+}
 
 /**
- * Root Voltzity web landing page aligned with the OldTech / Sifony / Locution spec.
+ * Root Voltzity web shell with lightweight client-side routing (zero extra deps).
  */
 export const App: React.FC = () => {
+  const [path, setPath] = useState<string>(() => normalizePath(window.location.pathname));
+
+  useEffect(() => {
+    const onPopState = () => setPath(normalizePath(window.location.pathname));
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigate = useCallback((nextRaw: string) => {
+    const next = normalizePath(nextRaw);
+    if (window.location.pathname !== next) {
+      window.history.pushState({}, '', next);
+    }
+    setPath(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  let content: React.ReactNode;
+  switch (path) {
+    case '/docs':
+      content = <DocsPage />;
+      break;
+    case '/support':
+      content = <SupportPage />;
+      break;
+    case '/privacy':
+      content = <PrivacyPage />;
+      break;
+    case '/terms':
+      content = <TermsPage />;
+      break;
+    case '/delete-account':
+      content = <DeleteAccountPage />;
+      break;
+    default:
+      content = <HomePage />;
+      break;
+  }
+
   return (
     <div className="site-shell">
-      <Header />
-
-      <main className="site-main">
-        <HeroSection />
-
-        <section id="features" className="section">
-          <div className="container">
-            <h2 className="section-heading">Features</h2>
-            <p className="section-lead">
-              Same simple controls across Desktop and Mobile — safe by default with strict system whitelists and OS Trash recovery.
-            </p>
-
-            <div className="card-grid-3">
-              {PRODUCT_PILLARS.map(({ title, description, icon: Icon }) => (
-                <div key={title} className="card">
-                  <div className="card-icon-box">
-                    <Icon size={18} />
-                  </div>
-                  <h3>{title}</h3>
-                  <p>{description}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <PricingTable />
-      </main>
-
-      <Footer />
+      <Header currentPath={path} onNavigate={navigate} />
+      <main className="site-main">{content}</main>
+      <Footer onNavigate={navigate} />
     </div>
   );
 };

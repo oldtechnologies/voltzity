@@ -93,7 +93,7 @@ export function detectOs(
     return {
       os: 'Windows',
       arch: isArm ? 'arm64' : 'x64',
-      label: 'Download for Windows 10/11',
+      label: 'Download for Windows',
       fileName: 'Voltzity_1.0.0_x64-setup.exe',
       downloadUrl:
         'https://github.com/voltzity/voltzity/releases/latest/download/Voltzity_1.0.0_x64-setup.exe',

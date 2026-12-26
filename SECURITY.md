@@ -4,7 +4,7 @@
 
 Please **do not** open a public GitHub issue for security vulnerabilities.
 
-Instead, email **oldtechnologies@gmail.com** with:
+Instead, email **support@voltzity.com** with:
 - A clear description of the vulnerability and affected workspace/file.
 - Steps to reproduce or a proof of concept.
 - Your assessment of potential impact.
