@@ -5,6 +5,9 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
   release:
     permissions:
@@ -171,7 +174,7 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
         run: |
           pnpm --filter @voltzity/ui build
-          pnpm --filter @voltzity/mobile tauri android build --apk --aab
+          pnpm --filter @voltzity/mobile exec tauri android build --apk --aab
 
       - name: Upload Android artifacts to GitHub Release
         uses: softprops/action-gh-release@v2
