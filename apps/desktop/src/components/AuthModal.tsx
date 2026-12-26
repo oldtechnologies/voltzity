@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, User, Lock, ArrowRight, AlertCircle } from 'lucide-react';
-import { VoltLogo, authenticateReservedAccount, isReservedUsername, validateUsername } from '@voltzity/ui';
+import {
+  VoltLogo,
+  authenticateReservedAccount,
+  isReservedUsername,
+  validateUsername,
+  FirebaseAuthService,
+} from '@voltzity/ui';
 
 /**
  * User account model with entitlement role and lifetime username change flag.
@@ -21,6 +27,8 @@ export interface UserProfile {
   baseRole?: 'free' | 'pro' | 'developer' | 'admin';
   /** Provider used to authenticate. */
   provider: 'password' | 'google' | 'facebook' | 'guest';
+  /** Linked authentication providers for this account. */
+  linkedProviders?: ('password' | 'google' | 'facebook' | 'email')[];
   /** Whether the user has already utilized their 1-time lifetime username change. */
   hasChangedUsername?: boolean;
 }
@@ -55,6 +63,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !canDismiss) return;
@@ -70,94 +79,123 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   if (!isOpen) return null;
 
   /**
-   * Handles form submission with admin credentials check.
+   * Handles Email/Username + Password Sign-Up or Sign-In via Firebase Auth.
    *
    * @param e - Form submit event.
    */
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg(null);
 
     const identifier = usernameInput.trim();
     const pass = passwordInput.trim();
 
     if (!identifier || !pass) {
-      setErrorMsg('Please enter both your username and password.');
+      setErrorMsg('Please enter both your email/username and password.');
       return;
     }
 
     const lowerId = identifier.toLowerCase();
 
-    // 1. Sign-Up vs Sign-In handling for reserved accounts
+    // 1. Sign-Up vs Sign-In handling for reserved accounts (dev/test only)
     if (isSignUp) {
       if (isReservedUsername(lowerId)) {
         setErrorMsg('This username is unavailable. Please choose another.');
         return;
       }
-    } else {
-      if (isReservedUsername(lowerId)) {
-        const reserved = authenticateReservedAccount(lowerId, pass);
-        if (!reserved) {
-          setErrorMsg('Invalid username or password.');
-          return;
-        }
-        onLogin({
-          uid: `reserved_${reserved.username}`,
-          username: reserved.username,
-          name: reserved.name,
-          email: reserved.email,
-          role: reserved.role,
-          baseRole: reserved.role,
-          provider: 'password',
-          hasChangedUsername: true,
-        });
-        onClose();
+    } else if (isReservedUsername(lowerId)) {
+      const reserved = authenticateReservedAccount(lowerId, pass);
+      if (!reserved) {
+        setErrorMsg('Invalid username or password.');
         return;
       }
-    }
-
-    // 2. Strict Username Validation (4-7 alphanumeric characters, no symbols)
-    const validation = validateUsername(identifier);
-    if (!validation.valid) {
-      setErrorMsg(validation.error || 'Username must be 4 to 7 alphanumeric characters.');
+      onLogin({
+        uid: `reserved_${reserved.username}`,
+        username: reserved.username,
+        name: reserved.name,
+        email: reserved.email,
+        role: reserved.role,
+        baseRole: reserved.role,
+        provider: 'password',
+        hasChangedUsername: true,
+      });
+      onClose();
       return;
     }
 
-    const usernameClean = validation.sanitized;
-    const displayName = usernameClean.charAt(0).toUpperCase() + usernameClean.slice(1);
-    const emailClean = `${usernameClean}@voltzity.com`;
+    // 2. Resolve email + handle for Firebase Email/Password auth
+    let emailForAuth = identifier;
+    let handleForProfile = identifier.split('@')[0] || 'user';
+    if (!identifier.includes('@')) {
+      const validation = validateUsername(identifier);
+      if (!validation.valid) {
+        setErrorMsg(validation.error || 'Enter a valid email or 4-7 alphanumeric username.');
+        return;
+      }
+      handleForProfile = validation.sanitized;
+      emailForAuth = `${handleForProfile}@voltzity.com`;
+    }
 
-    onLogin({
-      uid: `usr_${Date.now()}`,
-      username: usernameClean,
-      name: displayName,
-      email: emailClean,
-      role: 'free',
-      baseRole: 'free',
-      provider: 'password',
-      hasChangedUsername: false,
-    });
-    onClose();
+    setIsSubmitting(true);
+    try {
+      const authService = new FirebaseAuthService();
+      const displayName = handleForProfile.charAt(0).toUpperCase() + handleForProfile.slice(1);
+      const profile = isSignUp
+        ? await authService.signUpWithEmail(emailForAuth, pass, displayName, handleForProfile)
+        : await authService.signInWithEmail(emailForAuth, pass);
+
+      onLogin({
+        uid: profile.uid,
+        username: profile.username,
+        name: profile.name,
+        email: profile.email,
+        role: profile.role,
+        baseRole: profile.role,
+        provider: 'password',
+        linkedProviders: profile.linkedProviders ?? ['password'],
+        hasChangedUsername: Boolean(profile.hasChangedUsername),
+      });
+      onClose();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Authentication failed.';
+      setErrorMsg(msg.replace(/^Firebase:\s*/i, ''));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   /**
-   * Handles direct OAuth provider click with quick icon-only buttons.
-   *
-   * @param provider - 'google' or 'facebook'
+   * Handles Google or Facebook OAuth sign-in/sign-up via Firebase Authentication.
    */
-  const handleSocialLogin = (provider: 'google' | 'facebook') => {
-    const isGoogle = provider === 'google';
-    onLogin({
-      uid: `${provider}_${Date.now()}`,
-      username: isGoogle ? 'google_user' : 'facebook_user',
-      name: isGoogle ? 'Google User' : 'Facebook User',
-      email: isGoogle ? 'user@gmail.com' : 'user@facebook.com',
-      role: 'free',
-      baseRole: 'free',
-      provider,
-      hasChangedUsername: false,
-    });
-    onClose();
+  const handleOAuthLogin = async (provider: 'google' | 'facebook') => {
+    if (isSubmitting) return;
+    setErrorMsg(null);
+    setIsSubmitting(true);
+    try {
+      const authService = new FirebaseAuthService();
+      const profile =
+        provider === 'google'
+          ? await authService.signInWithGoogle()
+          : await authService.signInWithFacebook();
+      onLogin({
+        uid: profile.uid,
+        username: profile.username,
+        name: profile.name,
+        email: profile.email,
+        role: profile.role,
+        baseRole: profile.role,
+        provider,
+        linkedProviders: profile.linkedProviders ?? [provider],
+        hasChangedUsername: Boolean(profile.hasChangedUsername),
+      });
+      onClose();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `${provider} Sign-In failed.`;
+      setErrorMsg(msg.replace(/^Firebase:\s*/i, ''));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -252,9 +290,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <button
               type="submit"
-              className="w-full mt-2 py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white dark:bg-volt-400 dark:hover:bg-volt-300 dark:text-obsidian-950 text-xs font-bold transition-all shadow-md dark:shadow-volt flex items-center justify-center gap-2 cursor-pointer"
+              disabled={isSubmitting}
+              className="w-full mt-2 py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white dark:bg-volt-400 dark:hover:bg-volt-300 dark:text-obsidian-950 text-xs font-bold transition-all shadow-md dark:shadow-volt flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
-              <span>{isSignUp ? 'Create Account' : 'Sign In'}</span>
+              <span>{isSubmitting ? 'Authenticating...' : isSignUp ? 'Create Account' : 'Sign In'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
@@ -263,21 +302,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="my-5 flex items-center gap-3">
             <div className="h-px bg-slate-200 dark:bg-white/10 flex-1" />
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2">
-              or sign in with
+              or continue with
             </span>
             <div className="h-px bg-slate-200 dark:bg-white/10 flex-1" />
           </div>
 
-          {/* 3. Compact Icon-Only Social Buttons */}
-          <div className="flex items-center justify-center gap-3">
-            {/* Google Icon Button */}
+          {/* 3. OAuth Sign-In Buttons */}
+          <div className="space-y-2.5">
             <button
               type="button"
-              onClick={() => handleSocialLogin('google')}
-              title="Sign in with Google"
-              className="w-12 h-12 rounded-2xl border border-slate-200 dark:border-white/15 bg-white hover:bg-slate-50 dark:bg-white/5 dark:hover:bg-white/10 flex items-center justify-center transition-colors shadow-sm cursor-pointer"
+              disabled={isSubmitting}
+              onClick={() => handleOAuthLogin('google')}
+              className="w-full py-2.5 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-white hover:bg-slate-50 dark:bg-white/5 dark:hover:bg-white/10 text-slate-800 dark:text-white text-xs font-bold flex items-center justify-center gap-2.5 transition-colors shadow-sm cursor-pointer disabled:opacity-60"
             >
-              <svg className="w-5 h-5" viewBox="0 0 24 24">
+              <svg className="w-4 h-4" viewBox="0 0 24 24">
                 <path
                   fill="#4285F4"
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -295,18 +333,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                 />
               </svg>
+              <span>Continue with Google</span>
             </button>
 
-            {/* Facebook Icon Button */}
             <button
               type="button"
-              onClick={() => handleSocialLogin('facebook')}
-              title="Sign in with Facebook"
-              className="w-12 h-12 rounded-2xl border border-slate-200 dark:border-white/15 bg-white hover:bg-slate-50 dark:bg-white/5 dark:hover:bg-white/10 flex items-center justify-center transition-colors shadow-sm cursor-pointer"
+              disabled={isSubmitting}
+              onClick={() => handleOAuthLogin('facebook')}
+              className="w-full py-2.5 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-white hover:bg-slate-50 dark:bg-white/5 dark:hover:bg-white/10 text-slate-800 dark:text-white text-xs font-bold flex items-center justify-center gap-2.5 transition-colors shadow-sm cursor-pointer disabled:opacity-60"
             >
-              <svg className="w-5 h-5 text-[#1877F2]" fill="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="#1877F2">
                 <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
               </svg>
+              <span>Continue with Facebook</span>
             </button>
           </div>
 

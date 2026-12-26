@@ -52,9 +52,17 @@ export function loadUserProfile(defaultDeviceName: string = 'DEVICE'): VoltzUser
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<VoltzUserProfile>;
       if (parsed && typeof parsed.username === 'string' && typeof parsed.role === 'string') {
+        const isDev =
+          typeof import.meta !== 'undefined' &&
+          (import.meta as { env?: { DEV?: boolean } }).env?.DEV === true;
+        const safeRole: UserRole =
+          isDev && ['free', 'pro', 'developer', 'admin'].includes(parsed.role)
+            ? (parsed.role as UserRole)
+            : 'free';
         return {
           ...DEFAULT_GUEST_PROFILE,
           ...parsed,
+          role: safeRole,
           deviceName: parsed.deviceName || defaultDeviceName,
           deviceId: parsed.deviceId || formatDeviceIdentifier(defaultDeviceName),
         };

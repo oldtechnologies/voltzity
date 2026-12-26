@@ -7,6 +7,7 @@ use std::sync::PoisonError;
 /// System root prefixes that must never be targeted by user-initiated destructive or scan commands.
 const PROTECTED_SYSTEM_ROOTS: &[&str] = &[
     "/System",
+    "/Library",
     "/usr",
     "/bin",
     "/sbin",
@@ -15,7 +16,18 @@ const PROTECTED_SYSTEM_ROOTS: &[&str] = &[
     "/dev",
     "/proc",
     "/sys",
+    "/opt",
+    "/boot",
+    "/lib",
+    "/lib64",
+    "/root",
+    "C:\\Windows",
+    "C:\\Program Files",
 ];
+
+/// Top-level container directories that must never be targeted directly,
+/// while still permitting legitimate user home/temp subdirectories inside them.
+const PROTECTED_EXACT_ROOTS: &[&str] = &["/Users", "/Volumes", "/var", "/private/var"];
 
 /// Resolves the current user's home directory from environment variables.
 ///
@@ -127,12 +139,20 @@ pub fn validate_trash_path(raw_path: &Path) -> VoltzResult<PathBuf> {
         if let Ok(canon_home) = std::fs::canonicalize(&home) {
             let protected_user_roots = [
                 canon_home.clone(),
+                canon_home.join(".ssh"),
+                canon_home.join(".gnupg"),
+                canon_home.join(".aws"),
                 canon_home.join("Library"),
                 canon_home.join("Library/Caches"),
+                canon_home.join("Library/Logs"),
+                canon_home.join("Library/Keychains"),
                 canon_home.join("Library/Application Support"),
                 canon_home.join("Downloads"),
                 canon_home.join("Desktop"),
                 canon_home.join("Documents"),
+                canon_home.join("Pictures"),
+                canon_home.join("Music"),
+                canon_home.join("Movies"),
             ];
             if protected_user_roots.contains(&canonical) {
                 return Err(VoltzError::Trash {
@@ -148,9 +168,12 @@ pub fn validate_trash_path(raw_path: &Path) -> VoltzResult<PathBuf> {
 
 /// Checks whether a canonical path resides at or inside a protected OS system directory.
 fn is_protected_system_root(canonical: &Path) -> bool {
-    PROTECTED_SYSTEM_ROOTS
+    PROTECTED_EXACT_ROOTS
         .iter()
-        .any(|root| canonical == Path::new(root) || canonical.starts_with(Path::new(root)))
+        .any(|root| canonical == Path::new(root))
+        || PROTECTED_SYSTEM_ROOTS
+            .iter()
+            .any(|root| canonical == Path::new(root) || canonical.starts_with(Path::new(root)))
 }
 
 /// Converts a poisoned standard library lock error into a [`VoltzError::Config`].

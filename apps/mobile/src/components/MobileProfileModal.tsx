@@ -1,5 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { GlassButton, validateUsername, formatDeviceIdentifier } from '@voltzity/ui';
+import {
+  FirebaseAuthService,
+  GlassButton,
+  validateUsername,
+  formatDeviceIdentifier,
+  type OAuthProviderName,
+} from '@voltzity/ui';
 import {
   User,
   X,
@@ -10,6 +16,7 @@ import {
   Edit2,
   Smartphone,
   LogIn,
+  Link2,
 } from 'lucide-react';
 
 /**
@@ -30,6 +37,8 @@ export interface MobileUserProfile {
   baseRole: 'free' | 'pro' | 'developer' | 'admin';
   /** Authentication provider ('password' | 'guest') */
   provider?: 'password' | 'google' | 'facebook' | 'guest';
+  /** Linked authentication providers */
+  linkedProviders?: ('password' | 'google' | 'facebook' | 'email')[];
   /** Whether the user has already executed their 1-time lifetime username change */
   hasChangedUsername?: boolean;
 }
@@ -52,6 +61,8 @@ export interface MobileProfileModalProps {
   onSignOut: () => void;
   /** Optional device name update handler */
   onUpdateDeviceName?: (compositeDeviceName: string) => void;
+  /** Optional callback when profile name or linked providers are updated */
+  onUpdateProfile?: (updated: MobileUserProfile) => void;
 }
 
 /**
@@ -70,6 +81,7 @@ export const MobileProfileModal: React.FC<MobileProfileModalProps> = ({
   onUpdateUsername,
   onSignOut,
   onUpdateDeviceName,
+  onUpdateProfile,
 }) => {
   /** Username edit mode toggle */
   const [isEditingUsername, setIsEditingUsername] = useState<boolean>(false);
@@ -89,6 +101,10 @@ export const MobileProfileModal: React.FC<MobileProfileModalProps> = ({
 
   /** Feedback toast message */
   const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
+  /** Display name editing state */
+  const [isEditingName, setIsEditingName] = useState<boolean>(false);
+  const [draftName, setDraftName] = useState<string>(user.name || '');
+  const [isLinking, setIsLinking] = useState<boolean>(false);
 
   // Initialize stored device name and hash from localStorage
   useEffect(() => {
@@ -162,6 +178,45 @@ export const MobileProfileModal: React.FC<MobileProfileModalProps> = ({
   };
 
   const isGuest: boolean = user.provider === 'guest';
+  const isFirebaseUser: boolean = !isGuest && !user.uid.startsWith('reserved_');
+  const activeProviders = new Set<'password' | 'google' | 'facebook' | 'email'>(
+    user.linkedProviders && user.linkedProviders.length > 0
+      ? user.linkedProviders
+      : user.provider && user.provider !== 'guest'
+        ? [user.provider]
+        : []
+  );
+
+  const handleSaveName = async (): Promise<void> => {
+    const clean = draftName.trim();
+    if (!clean) return;
+    if (isFirebaseUser) {
+      await new FirebaseAuthService().updateProfileDetails(user.uid, { name: clean });
+    }
+    onUpdateProfile?.({ ...user, name: clean });
+    setIsEditingName(false);
+    setFeedbackNotice('Display name updated.');
+    setTimeout(() => setFeedbackNotice(null), 3000);
+  };
+
+  const handleLinkProvider = async (provider: OAuthProviderName): Promise<void> => {
+    if (!isFirebaseUser || isLinking) return;
+    setIsLinking(true);
+    try {
+      const synced = await new FirebaseAuthService().linkProvider(provider);
+      onUpdateProfile?.({
+        ...user,
+        linkedProviders: synced.linkedProviders ?? Array.from(new Set([...activeProviders, provider])),
+      });
+      setFeedbackNotice(`Linked ${provider === 'google' ? 'Google' : 'Facebook'} sign-in.`);
+      setTimeout(() => setFeedbackNotice(null), 3000);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Failed to link ${provider}.`;
+      setUsernameError(msg.replace(/^Firebase:\s*/i, ''));
+    } finally {
+      setIsLinking(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm animate-fade-in select-none">
@@ -196,9 +251,42 @@ export const MobileProfileModal: React.FC<MobileProfileModalProps> = ({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
-                {user.name}
-              </span>
+              {isEditingName ? (
+                <div className="flex items-center gap-1.5 flex-1">
+                  <input
+                    type="text"
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    className="flex-1 px-2 py-1 rounded-lg bg-white dark:bg-black/40 border border-slate-300 dark:border-white/20 text-xs text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveName}
+                    className="px-2 py-1 rounded-lg bg-slate-900 text-white dark:bg-volt-400 dark:text-obsidian-950 text-[10px] font-bold cursor-pointer"
+                  >
+                    Save
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
+                    {user.name}
+                  </span>
+                  {!isGuest && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftName(user.name || '');
+                        setIsEditingName(true);
+                      }}
+                      className="p-0.5 text-slate-400 hover:text-emerald-600 dark:hover:text-volt-400 cursor-pointer"
+                      title="Edit display name"
+                    >
+                      <Edit2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
               <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono uppercase shrink-0 ${roleBadges[user.role]}`}>
                 {user.role}
               </span>
@@ -365,6 +453,36 @@ export const MobileProfileModal: React.FC<MobileProfileModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* Sign-In Options Section */}
+        {isFirebaseUser && (
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/90 dark:border-white/10 space-y-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              <Link2 className="w-3.5 h-3.5 text-emerald-600 dark:text-volt-400" />
+              <span>Sign-In Options</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {(['google', 'facebook'] as const).map((prov) => {
+                const linked = activeProviders.has(prov);
+                return (
+                  <button
+                    key={prov}
+                    type="button"
+                    disabled={linked || isLinking}
+                    onClick={() => handleLinkProvider(prov)}
+                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors ${
+                      linked
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-volt-400 cursor-default'
+                        : 'bg-white dark:bg-white/5 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 cursor-pointer'
+                    }`}
+                  >
+                    {prov === 'google' ? 'Google' : 'Facebook'}: {linked ? 'Connected' : 'Link'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Footer Actions */}
         <div className="pt-2 flex items-center justify-between gap-3">

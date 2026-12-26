@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, User, Mail, Lock, Check, AlertCircle } from 'lucide-react';
-import { GlassButton, isReservedUsername, validateUsername } from '@voltzity/ui';
+import { X, User, Mail, Lock, Check, AlertCircle, Link2 } from 'lucide-react';
+import {
+  FirebaseAuthService,
+  GlassButton,
+  isReservedUsername,
+  validateUsername,
+  type OAuthProviderName,
+} from '@voltzity/ui';
 import { UserProfile } from './AuthModal';
 
 /**
@@ -40,6 +46,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   /** Feedback flag indicating successful update. */
   const [isSaved, setIsSaved] = useState(false);
+  /** Saving / linking in-flight flag. */
+  const [isBusy, setIsBusy] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -71,8 +79,9 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
    *
    * @param e - Form submission event.
    */
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isBusy) return;
     setError(null);
 
     const trimmedName = name.trim();
@@ -89,7 +98,13 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       return;
     }
 
-    if (usernameCheck.sanitized !== user.username && isReservedUsername(usernameCheck.sanitized)) {
+    const wantsUsernameChange = usernameCheck.sanitized !== user.username;
+    if (wantsUsernameChange && user.hasChangedUsername) {
+      setError('Username can only be changed once in a lifetime.');
+      return;
+    }
+
+    if (wantsUsernameChange && isReservedUsername(usernameCheck.sanitized)) {
       setError('This username is reserved and unavailable.');
       return;
     }
@@ -109,24 +124,73 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       return;
     }
 
-    const updated: UserProfile = {
-      ...user,
-      name: trimmedName,
-      username: usernameCheck.sanitized,
-      email: trimmedEmail,
-    };
+    const isFirebaseUser = user.provider !== 'guest' && !user.uid.startsWith('reserved_');
+    setIsBusy(true);
+    try {
+      let nextHasChangedUsername = Boolean(user.hasChangedUsername) || wantsUsernameChange;
+      if (isFirebaseUser) {
+        const authService = new FirebaseAuthService();
+        const synced = await authService.updateProfileDetails(user.uid, {
+          name: trimmedName,
+          username: wantsUsernameChange ? usernameCheck.sanitized : undefined,
+        });
+        if (newPassword) {
+          await authService.updateUserPassword(newPassword);
+        }
+        nextHasChangedUsername = Boolean(synced.hasChangedUsername);
+      }
 
-    onSave(updated);
-    setIsSaved(true);
-    if (saveTimerRef.current !== null) {
-      clearTimeout(saveTimerRef.current);
+      const updated: UserProfile = {
+        ...user,
+        name: trimmedName,
+        username: usernameCheck.sanitized,
+        email: trimmedEmail,
+        hasChangedUsername: nextHasChangedUsername,
+      };
+
+      onSave(updated);
+      setIsSaved(true);
+      if (saveTimerRef.current !== null) {
+        clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = setTimeout(() => {
+        saveTimerRef.current = null;
+        setIsSaved(false);
+        onClose();
+      }, 600);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to update profile.';
+      setError(msg.replace(/^Firebase:\s*/i, ''));
+    } finally {
+      setIsBusy(false);
     }
-    saveTimerRef.current = setTimeout(() => {
-      saveTimerRef.current = null;
-      setIsSaved(false);
-      onClose();
-    }, 600);
   };
+
+  const handleLinkProvider = async (provider: OAuthProviderName) => {
+    if (isBusy || user.provider === 'guest' || user.uid.startsWith('reserved_')) return;
+    setError(null);
+    setIsBusy(true);
+    try {
+      const synced = await new FirebaseAuthService().linkProvider(provider);
+      onSave({
+        ...user,
+        linkedProviders: synced.linkedProviders ?? Array.from(new Set([...(user.linkedProviders ?? [user.provider]), provider])),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Failed to link ${provider}.`;
+      setError(msg.replace(/^Firebase:\s*/i, ''));
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const activeProviders = new Set(
+    user.linkedProviders && user.linkedProviders.length > 0
+      ? user.linkedProviders
+      : user.provider !== 'guest'
+        ? [user.provider]
+        : []
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-fade-in select-none">
@@ -183,18 +247,55 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
           {/* Username */}
           <div>
-            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Username</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block font-bold text-slate-700 dark:text-slate-300">Username</label>
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                {user.hasChangedUsername ? 'Permanent (locked)' : '1 lifetime edit remaining'}
+              </span>
+            </div>
             <div className="relative">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">@</span>
               <input
                 type="text"
+                maxLength={7}
+                disabled={Boolean(user.hasChangedUsername)}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="username"
-                className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-volt-400"
+                className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-volt-400 disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
           </div>
+
+          {/* Linked Sign-In Options */}
+          {user.provider !== 'guest' && !user.uid.startsWith('reserved_') && (
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Sign-In Options</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(['google', 'facebook'] as const).map((prov) => {
+                  const linked = activeProviders.has(prov);
+                  return (
+                    <button
+                      key={prov}
+                      type="button"
+                      disabled={linked || isBusy}
+                      onClick={() => handleLinkProvider(prov)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                        linked
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-volt-400 cursor-default'
+                          : 'bg-white dark:bg-white/5 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer'
+                      }`}
+                    >
+                      {prov === 'google' ? 'Google' : 'Facebook'}: {linked ? 'Connected' : 'Link'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Email */}
           <div>

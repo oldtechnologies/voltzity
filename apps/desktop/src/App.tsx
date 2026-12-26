@@ -31,6 +31,7 @@ const AutoPilotView = lazy(() => import('./views/AutoPilotView').then((m) => ({ 
 const LanSyncView = lazy(() => import('./views/LanSyncView').then((m) => ({ default: m.LanSyncView })));
 const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })));
 import { AuthModal, UserProfile } from './components/AuthModal';
+import { FirebaseAuthService } from '@voltzity/ui';
 import { EditProfileModal } from './components/EditProfileModal';
 import { UserProfileMenu } from './components/UserProfileMenu';
 
@@ -61,8 +62,23 @@ export const App: React.FC = () => {
         try {
           const parsed = JSON.parse(stored);
           if (parsed) {
-            // Retroactive baseRole recovery for admin and developer accounts
-            if (parsed.username === 'admin' || parsed.email === 'admin@voltzity.com') {
+            const isDev = Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
+            if (!isDev) {
+              parsed.role = 'free';
+              parsed.baseRole = 'free';
+              if (String(parsed.uid || '').startsWith('reserved_')) {
+                return {
+                  uid: 'guest_user',
+                  username: 'guest',
+                  name: 'Guest User',
+                  email: 'guest@voltzity.local',
+                  role: 'free',
+                  baseRole: 'free',
+                  provider: 'guest',
+                  hasChangedUsername: false,
+                };
+              }
+            } else if (parsed.username === 'admin' || parsed.email === 'admin@voltzity.com') {
               parsed.baseRole = 'admin';
             } else if (parsed.username === 'developer' || parsed.email === 'dev@voltzity.com') {
               parsed.baseRole = 'developer';
@@ -203,6 +219,54 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    let unsubAuth: (() => void) | undefined;
+    try {
+      unsubAuth = new FirebaseAuthService().subscribeToAuthState((profile) => {
+        if (profile) {
+          const syncedUser: UserProfile = {
+            uid: profile.uid,
+            username: profile.username,
+            name: profile.name,
+            email: profile.email,
+            role: profile.role,
+            baseRole: profile.role,
+            provider:
+              profile.provider === 'google' || profile.provider === 'facebook'
+                ? profile.provider
+                : 'password',
+            linkedProviders: profile.linkedProviders,
+            hasChangedUsername: Boolean(profile.hasChangedUsername),
+          };
+          setUser(syncedUser);
+          localStorage.setItem('voltzity_user_profile', JSON.stringify(syncedUser));
+        } else {
+          setUser((prev) => {
+            if (prev?.uid?.startsWith('reserved_')) return prev;
+            if (prev?.provider === 'guest') return prev;
+            const guest: UserProfile = {
+              uid: 'guest_user',
+              username: 'guest',
+              name: 'Guest User',
+              email: 'guest@voltzity.local',
+              role: 'free',
+              baseRole: 'free',
+              provider: 'guest',
+              hasChangedUsername: false,
+            };
+            localStorage.setItem('voltzity_user_profile', JSON.stringify(guest));
+            return guest;
+          });
+        }
+      });
+    } catch {
+      // Offline or test environment fallback
+    }
+    return () => {
+      if (unsubAuth) unsubAuth();
+    };
+  }, []);
+
   /** Updates user profile and synchronizes to local storage */
   const handleLogin = (newUser: UserProfile) => {
     setUser(newUser);
@@ -218,6 +282,7 @@ export const App: React.FC = () => {
 
   /** Signs out active user into free guest mode */
   const handleSignOut = () => {
+    void new FirebaseAuthService().signOut().catch(() => {});
     setUser({
       uid: 'guest_user',
       username: 'guest',
@@ -337,7 +402,7 @@ export const App: React.FC = () => {
         onMouseDown={handleStartDragging}
         onWheel={(e) => e.preventDefault()}
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
-        className="h-[50px] w-full flex items-center justify-between px-3.5 border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#0c101c]/95 backdrop-blur-xl shrink-0 z-30 cursor-default overscroll-none touch-none select-none"
+        className="relative h-[50px] w-full flex items-center justify-between px-3.5 border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#0c101c]/95 backdrop-blur-xl shrink-0 z-30 cursor-default overscroll-none touch-none select-none"
       >
         {/* Left: Traffic light clearance + Sidebar Toggle & App Title Branding */}
         <div className="flex items-center gap-2.5">
@@ -372,7 +437,7 @@ export const App: React.FC = () => {
         <button
           onClick={() => setIsCommandPaletteOpen(true)}
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          className="h-7 hidden sm:flex items-center gap-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 text-xs text-slate-600 dark:text-slate-400 transition-colors shadow-sm w-72 md:w-80 justify-between cursor-pointer"
+          className="h-7 hidden sm:flex sm:absolute sm:left-1/2 sm:-translate-x-1/2 items-center gap-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 text-xs text-slate-600 dark:text-slate-400 transition-colors shadow-sm w-64 md:w-80 justify-between cursor-pointer"
         >
           <div className="flex items-center gap-2 min-w-0">
             <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -499,6 +564,7 @@ export const App: React.FC = () => {
         onClose={() => setIsCommandPaletteOpen(false)}
         isPro={isPro}
         onUpgrade={handleProUpgrade}
+        onNavigate={(view) => setActiveView(view as typeof activeView)}
         onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
         onToggleDemoPro={
           user?.provider === 'guest' ||

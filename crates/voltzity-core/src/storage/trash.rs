@@ -57,14 +57,15 @@ pub fn safe_trash<P: AsRef<Path>>(path: P, dry_run: bool) -> VoltzResult<TrashRe
         });
     }
 
-    let freed_bytes: u64 = calculate_path_size(p);
+    let validated = crate::utils::validate_trash_path(p)?;
+    let freed_bytes: u64 = calculate_path_size(&validated);
 
     if !dry_run {
-        delete_or_trash_path(p)?;
+        delete_or_trash_path(&validated)?;
     }
 
     Ok(TrashResult {
-        paths: vec![p.to_path_buf()],
+        paths: vec![validated],
         freed_bytes,
         is_dry_run: dry_run,
     })
@@ -86,15 +87,22 @@ pub fn safe_trash_batch<P: AsRef<Path>>(paths: &[P], dry_run: bool) -> VoltzResu
     for p in paths {
         let path_ref: &Path = p.as_ref();
         if path_ref.exists() {
-            let item_size = calculate_path_size(path_ref);
+            let validated = match crate::utils::validate_trash_path(path_ref) {
+                Ok(v) => v,
+                Err(err) => {
+                    last_error = Some(err);
+                    continue;
+                }
+            };
+            let item_size = calculate_path_size(&validated);
             if !dry_run {
-                if let Err(err) = delete_or_trash_path(path_ref) {
+                if let Err(err) = delete_or_trash_path(&validated) {
                     last_error = Some(err);
                     continue;
                 }
             }
             total_freed += item_size;
-            processed_paths.push(path_ref.to_path_buf());
+            processed_paths.push(validated);
         }
     }
 

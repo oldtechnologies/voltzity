@@ -367,7 +367,7 @@ export const StorageCleanerView: React.FC = () => {
                 onClick={handleCleanAll}
                 disabled={isCleaningAll || totalReclaimableGb === '0.0'}
               >
-                {isCleaningAll ? 'Cleaning...' : totalReclaimableGb === '0.0' ? 'Cleaned' : 'Clean All'}
+                {isCleaningAll ? 'Cleaning...' : totalReclaimableGb === '0.0' ? 'Cleaned' : 'Clean'}
               </GlassButton>
             </div>
           </div>
@@ -439,13 +439,7 @@ export const StorageCleanerView: React.FC = () => {
               <div className="flex items-center gap-4 shrink-0 self-end md:self-auto">
                 <div className="text-right">
                   <div className="text-xs font-extrabold font-mono text-slate-900 dark:text-white">
-                    {mod.isCleaned ? (
-                      <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                        Cleaned ✓
-                      </span>
-                    ) : (
-                      `${(mod.estimatedMb / 1024).toFixed(2)} GB`
-                    )}
+                    {`${(mod.estimatedMb / 1024).toFixed(2)} GB`}
                   </div>
                   <div className="text-[10px] text-slate-400 font-mono">
                     {mod.fileCount > 0 ? `${mod.fileCount.toLocaleString()} items` : '0 items'}

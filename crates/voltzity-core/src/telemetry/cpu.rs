@@ -89,7 +89,58 @@ fn resolve_cpu_topology(fallback_brand: &str, logical_count: usize) -> (String, 
                 (brand, 0, 0)
             }
 
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(any(target_os = "linux", target_os = "android"))]
+            {
+                let _ = logical_count;
+                let mut brand = if !fallback_brand.is_empty() && fallback_brand != "Unknown CPU" {
+                    fallback_brand.to_string()
+                } else {
+                    String::new()
+                };
+
+                if brand.is_empty() {
+                    if let Ok(cpuinfo) = std::fs::read_to_string("/proc/cpuinfo") {
+                        for line in cpuinfo.lines() {
+                            if let Some((k, v)) = line.split_once(':') {
+                                let key = k.trim();
+                                let val = v.trim();
+                                if !val.is_empty()
+                                    && matches!(key, "Hardware" | "model name" | "Processor")
+                                {
+                                    brand = val.to_string();
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if brand.is_empty() {
+                    for prop in ["ro.soc.model", "ro.product.board", "ro.hardware"] {
+                        if let Ok(out) = std::process::Command::new("getprop").arg(prop).output() {
+                            if out.status.success() {
+                                let val = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                                if !val.is_empty() {
+                                    brand = val;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if brand.is_empty() {
+                    brand = match std::env::consts::ARCH {
+                        "aarch64" => "ARM64 Processor".to_string(),
+                        "x86_64" => "x86_64 Processor".to_string(),
+                        arch => format!("{arch} Processor"),
+                    };
+                }
+
+                (brand, 0, 0)
+            }
+
+            #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
             {
                 let _ = logical_count;
                 (fallback_brand.to_string(), 0, 0)

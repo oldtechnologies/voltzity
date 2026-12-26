@@ -56,24 +56,25 @@ export const InteractiveDemoHud: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-white/10 gap-3">
         <div>
           <span className="text-[10px] font-mono uppercase tracking-widest text-volt-400 block mb-1">
-            Live In-Browser Simulation
+            Interactive Preview
           </span>
           <h3 className="text-xl font-bold text-white">
-            Experience Voltzity Liquid Glass HUD
+            See How Much You Can Save in Seconds
           </h3>
           <p className="text-xs text-slate-400">
-            Interact with live memory gauges, process suspension, and radial sunburst charts right here in your browser.
+            Test 1-click memory relief, app hibernation, and idle browser tab unloading right here.
           </p>
         </div>
 
         <GlassButton
           variant="volt"
           size="sm"
+          className="w-32 justify-center shrink-0"
           disabled={isPurging}
           icon={<Zap className="w-3.5 h-3.5" />}
           onClick={handlePurge}
         >
-          {isPurging ? 'Purging...' : 'Test Purge RAM'}
+          {isPurging ? 'Cleaning...' : 'Fix Memory'}
         </GlassButton>
       </div>
 
@@ -103,7 +104,7 @@ export const InteractiveDemoHud: React.FC = () => {
                 Google Chrome
                 {isChromeFrozen && (
                   <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-400/20 text-cyan-300">
-                    HIBERNATED (SIGSTOP)
+                    PAUSED
                   </span>
                 )}
               </div>
@@ -117,7 +118,7 @@ export const InteractiveDemoHud: React.FC = () => {
               icon={isChromeFrozen ? <Play className="w-3 h-3 fill-current" /> : <Pause className="w-3 h-3" />}
               onClick={() => setIsChromeFrozen(!isChromeFrozen)}
             >
-              {isChromeFrozen ? 'Wake' : 'Freeze'}
+              {isChromeFrozen ? 'Resume' : 'Pause'}
             </GlassButton>
           </div>
 

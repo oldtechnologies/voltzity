@@ -1,5 +1,6 @@
 //! Async WebSocket server for desktop remote control pairing.
 
+use crate::diagnostics::{log_error, log_info, log_warn};
 use crate::error::{VoltzError, VoltzResult};
 use crate::hibernation::HibernationManager;
 use crate::sync::protocol::{
@@ -11,10 +12,12 @@ use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::Message;
-use tracing::{error, info, warn};
 
 /// Maximum failed pairing attempts allowed per peer IP within the rate-limit window.
 const MAX_FAILED_ATTEMPTS: u32 = 5;
@@ -38,7 +41,7 @@ pub struct LanServerState {
     /// Per-IP failed pairing attempt counter and window start timestamp.
     failed_attempts: RwLock<HashMap<IpAddr, (u32, Instant)>>,
     /// Hibernation manager used to execute remote process suspension commands.
-    hibernation: HibernationManager,
+    hibernation: Arc<HibernationManager>,
 }
 
 impl LanServerState {
@@ -47,8 +50,13 @@ impl LanServerState {
     /// # Returns
     /// Initialized [`LanServerState`] instance.
     pub fn new() -> Self {
+        Self::with_hibernation(Arc::new(HibernationManager::new()))
+    }
+
+    /// Creates a new state sharing an existing [`HibernationManager`] (preserving user whitelist pins).
+    pub fn with_hibernation(hibernation: Arc<HibernationManager>) -> Self {
         let pin: String = generate_pairing_pin();
-        info!("[VOLTZITY_LAN] Initialized pairing state");
+        log_info("LanSync", "Initialized pairing state");
         Self {
             active_pin: RwLock::new(pin),
             authorized_tokens: RwLock::new(HashMap::new()),
@@ -57,7 +65,7 @@ impl LanServerState {
             temporary_timeout_secs: RwLock::new(3600), // Default 60 minutes
             account_email: RwLock::new(None),
             failed_attempts: RwLock::new(HashMap::new()),
-            hibernation: HibernationManager::new(),
+            hibernation,
         }
     }
 
@@ -110,7 +118,7 @@ impl LanServerState {
     pub fn set_account_email(&self, email: String) {
         if let Ok(mut lock) = self.account_email.write() {
             let trimmed = email.trim().to_string();
-            *lock = if trimmed.is_empty() {
+            *lock = if trimmed.is_empty() || trimmed.to_lowercase().ends_with("@voltzity.local") {
                 None
             } else {
                 Some(trimmed)
@@ -297,7 +305,7 @@ pub async fn start_lan_server_with_shutdown(
             tokio::select! {
                 _ = shutdown_rx.changed() => {
                     if *shutdown_rx.borrow() {
-                        info!("LAN sync server shutting down");
+                        log_info("LanSync", "LAN sync server shutting down");
                         break;
                     }
                 }
@@ -308,7 +316,7 @@ pub async fn start_lan_server_with_shutdown(
                             tokio::spawn(handle_connection(stream, peer_addr, state_clone));
                         }
                         Err(e) => {
-                            warn!("LAN sync accept error: {}", e);
+                            log_warn("LanSync", &format!("LAN sync accept error: {e}"));
                         }
                     }
                 }
@@ -319,12 +327,41 @@ pub async fn start_lan_server_with_shutdown(
     Ok((bound_addr, shutdown_tx))
 }
 
+fn is_allowed_ws_origin(origin: &str) -> bool {
+    let lower = origin.trim().to_ascii_lowercase();
+    lower.starts_with("tauri://")
+        || lower.starts_with("http://tauri.localhost")
+        || lower.starts_with("https://tauri.localhost")
+        || lower.starts_with("http://localhost")
+        || lower.starts_with("http://127.0.0.1")
+}
+
 /// Handles a single incoming WebSocket client connection.
 async fn handle_connection(stream: TcpStream, peer: SocketAddr, state: Arc<LanServerState>) {
-    let ws_stream = match tokio_tungstenite::accept_async(stream).await {
+    let ws_stream = match tokio_tungstenite::accept_hdr_async(
+        stream,
+        #[allow(clippy::result_large_err)]
+        |req: &Request, res: Response| -> Result<Response, ErrorResponse> {
+            if let Some(origin_val) = req.headers().get("origin") {
+                let origin_str = origin_val.to_str().unwrap_or("");
+                if !is_allowed_ws_origin(origin_str) {
+                    log_warn(
+                        "LanSync",
+                        &format!("Rejected WebSocket from untrusted Origin: {origin_str}"),
+                    );
+                    let mut err_res = ErrorResponse::new(Some("Forbidden Origin".to_string()));
+                    *err_res.status_mut() = StatusCode::FORBIDDEN;
+                    return Err(err_res);
+                }
+            }
+            Ok(res)
+        },
+    )
+    .await
+    {
         Ok(ws) => ws,
         Err(e) => {
-            error!("WebSocket handshake failed with {}: {}", peer, e);
+            log_error("LanSync", &format!("WebSocket handshake failed with {peer}: {e}"));
             return;
         }
     };
@@ -352,7 +389,7 @@ async fn handle_connection(stream: TcpStream, peer: SocketAddr, state: Arc<LanSe
                 };
                 if let Ok(json_str) = serde_json::to_string(&update) {
                     if let Err(e) = write.send(Message::Text(json_str.into())).await {
-                        warn!("Failed to push TelemetryUpdate to {}: {}", peer, e);
+                        log_warn("LanSync", &format!("Failed to push TelemetryUpdate to {peer}: {e}"));
                         break;
                     }
                 }
@@ -366,7 +403,7 @@ async fn handle_connection(stream: TcpStream, peer: SocketAddr, state: Arc<LanSe
                     Ok(Message::Text(t)) => t,
                     Ok(Message::Close(_)) => break,
                     Err(e) => {
-                        warn!("WebSocket read error from {}: {}", peer, e);
+                        log_warn("LanSync", &format!("WebSocket read error from {peer}: {e}"));
                         break;
                     }
                     _ => continue,
@@ -375,7 +412,7 @@ async fn handle_connection(stream: TcpStream, peer: SocketAddr, state: Arc<LanSe
                 let sync_msg = match serde_json::from_str::<SyncMessage>(&msg) {
                     Ok(m) => m,
                     Err(e) => {
-                        warn!("Ignoring malformed SyncMessage from {}: {}", peer, e);
+                        log_warn("LanSync", &format!("Ignoring malformed SyncMessage from {peer}: {e}"));
                         continue;
                     }
                 };
@@ -479,18 +516,45 @@ async fn handle_connection(stream: TcpStream, peer: SocketAddr, state: Arc<LanSe
                         "HibernateApp" => {
                             if let Some(pid_str) = target.as_deref() {
                                 match pid_str.trim().parse::<u32>() {
-                                    Ok(pid) => match state.hibernation.freeze_process(pid, pid_str) {
-                                        Ok(()) => SyncMessage::CommandAck {
-                                            success: true,
-                                            freed_bytes: 0,
-                                            error: None,
-                                        },
-                                        Err(e) => SyncMessage::CommandAck {
-                                            success: false,
-                                            freed_bytes: 0,
-                                            error: Some(e.to_string()),
-                                        },
-                                    },
+                                    Ok(pid) => {
+                                        let mut sys = System::new();
+                                        let target_pid = Pid::from_u32(pid);
+                                        sys.refresh_processes_specifics(
+                                            ProcessesToUpdate::Some(&[target_pid]),
+                                            true,
+                                            ProcessRefreshKind::nothing(),
+                                        );
+                                        let proc_name = sys
+                                            .process(target_pid)
+                                            .map(|p| p.name().to_string_lossy().to_string());
+                                        match proc_name {
+                                            Some(real_name) => {
+                                                match state.hibernation.freeze_process(pid, &real_name) {
+                                                    Ok(()) => {
+                                                        log_info(
+                                                            "LanSync",
+                                                            &format!("Remote hibernated pid={pid} ({real_name})"),
+                                                        );
+                                                        SyncMessage::CommandAck {
+                                                            success: true,
+                                                            freed_bytes: 0,
+                                                            error: None,
+                                                        }
+                                                    }
+                                                    Err(e) => SyncMessage::CommandAck {
+                                                        success: false,
+                                                        freed_bytes: 0,
+                                                        error: Some(e.to_string()),
+                                                    },
+                                                }
+                                            }
+                                            None => SyncMessage::CommandAck {
+                                                success: false,
+                                                freed_bytes: 0,
+                                                error: Some(format!("Process {pid} not found")),
+                                            },
+                                        }
+                                    }
                                     Err(_) => SyncMessage::CommandAck {
                                         success: false,
                                         freed_bytes: 0,
@@ -523,7 +587,7 @@ async fn handle_connection(stream: TcpStream, peer: SocketAddr, state: Arc<LanSe
             }
             if let Ok(json_str) = serde_json::to_string(&resp) {
                 if let Err(e) = write.send(Message::Text(json_str.into())).await {
-                    warn!("Failed to send WebSocket response to {}: {}", peer, e);
+                    log_warn("LanSync", &format!("Failed to send WebSocket response to {peer}: {e}"));
                     break;
                 }
             }
@@ -532,5 +596,5 @@ async fn handle_connection(stream: TcpStream, peer: SocketAddr, state: Arc<LanSe
         }
     }
 
-    info!("Closed connection with peer {}", peer);
+    log_info("LanSync", &format!("Closed connection with peer {peer}"));
 }

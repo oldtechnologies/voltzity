@@ -2,6 +2,7 @@
 
 pub mod commands;
 pub mod native_messaging;
+pub mod oauth;
 pub mod tray;
 
 use commands::*;
@@ -14,7 +15,12 @@ use voltzity_core::telemetry::TelemetryEngine;
 
 /// Boots and runs the Tauri desktop application.
 pub fn run() {
-    let lan_state = Arc::new(LanServerState::new());
+    let hibernation = std::sync::Arc::new(HibernationManager::new());
+    for pinned_app in commands::load_persisted_whitelist() {
+        hibernation.whitelist().pin_app(&pinned_app);
+    }
+
+    let lan_state = Arc::new(LanServerState::with_hibernation(Arc::clone(&hibernation)));
     let lan_state_clone = Arc::clone(&lan_state);
 
     // Spawn LAN server in background and log startup failures instead of discarding them
@@ -42,11 +48,6 @@ pub fn run() {
             AutoPilotDatabase::in_memory().expect("Failed to initialize fallback database")
         });
 
-    let hibernation = std::sync::Arc::new(HibernationManager::new());
-    for pinned_app in commands::load_persisted_whitelist() {
-        hibernation.whitelist().pin_app(&pinned_app);
-    }
-
     let app_state = AppState {
         telemetry: std::sync::Arc::new(std::sync::Mutex::new(TelemetryEngine::new())),
         hibernation,
@@ -56,6 +57,7 @@ pub fn run() {
     };
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(app_state)
         .setup(|app| {
             tray::setup_tray(app.handle())?;
@@ -113,6 +115,7 @@ pub fn run() {
             remove_whitelist_app,
             check_for_updates,
             restart_application,
+            oauth::oauth_loopback_sign_in,
         ])
         .build(tauri::generate_context!())
         .expect("Error while building Voltzity Desktop application")

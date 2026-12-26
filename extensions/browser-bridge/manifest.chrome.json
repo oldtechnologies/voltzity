@@ -1,16 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Voltzity Tab Unloader & Memory Optimizer",
-  "version": "1.0.0",
+  "version": "0.0.1",
   "description": "Smart Native Tab Discarding and Memory Relief Companion for Voltzity Desktop",
   "permissions": [
     "tabs",
     "storage",
     "alarms",
     "nativeMessaging"
-  ],
-  "host_permissions": [
-    "<all_urls>"
   ],
   "background": {
     "service_worker": "dist/background.js"

@@ -253,7 +253,7 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
                 onClick={handleOptimizeCpu}
                 disabled={isOptimizing}
               >
-                {isOptimizing ? 'Optimizing...' : 'Optimize CPU'}
+                {isOptimizing ? 'Optimizing...' : 'Optimize'}
               </GlassButton>
             </div>
           </div>
@@ -378,7 +378,7 @@ export const CpuView: React.FC<CpuViewProps> = ({ isActive = true }) => {
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`p-2 rounded-lg font-mono text-[10px] font-bold ${
+                      className={`w-16 py-2 text-center rounded-lg font-mono text-[10px] font-bold shrink-0 ${
                         consumer.isPaused
                           ? 'bg-slate-200 dark:bg-white/10 text-slate-500'
                           : consumer.cpuPercent > 10

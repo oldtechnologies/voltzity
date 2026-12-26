@@ -10,113 +10,18 @@ import {
   PackageOpen,
   KeyRound,
   CheckCircle2,
-  ExternalLink,
   RefreshCw,
   FolderArchive,
   Cpu,
   Moon,
-  Clock,
 } from 'lucide-react';
-
-/** Display model for active application process groups */
-interface ProcessGroupDisplay {
-  name: string;
-  pid: number;
-  count: number;
-  memoryMb: number;
-  cpuPercent: number;
-  isHibernated: boolean;
-  isProtected: boolean;
-}
-
-/** Display model for installed applications and leftover files */
-interface InstalledAppDisplay {
-  id: string;
-  name: string;
-  path: string;
-  appSizeMb: number;
-  leftoverMb: number;
-  totalSizeMb: number;
-  isScanning?: boolean;
-}
-
-/** Application-level granted permissions with usage telemetry */
-interface AppPermissionDisplay {
-  id: string;
-  name: string;
-  bundleId: string;
-  permissions: string[];
-  lastUsed: string;
-  isGranted: boolean;
-  settingsUrl: string;
-}
-
-/** Default application permissions telemetry */
-const DEFAULT_APP_PERMISSIONS: AppPermissionDisplay[] = [
-  {
-    id: 'antigravity',
-    name: 'Antigravity IDE',
-    bundleId: 'com.google.antigravity',
-    permissions: ['Accessibility', 'Full Disk Access', 'Developer Tools'],
-    lastUsed: 'Active now',
-    isGranted: true,
-    settingsUrl: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
-  },
-  {
-    id: 'vscode',
-    name: 'Visual Studio Code',
-    bundleId: 'com.microsoft.VSCode',
-    permissions: ['Full Disk Access', 'Developer Tools'],
-    lastUsed: 'Last accessed: 15 mins ago',
-    isGranted: true,
-    settingsUrl: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
-  },
-  {
-    id: 'terminal',
-    name: 'Terminal',
-    bundleId: 'com.apple.Terminal',
-    permissions: ['Full Disk Access', 'Developer Tools'],
-    lastUsed: 'Last accessed: Today, 14:10',
-    isGranted: true,
-    settingsUrl: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
-  },
-  {
-    id: 'slack',
-    name: 'Slack',
-    bundleId: 'com.tinyspeck.slackmacgap',
-    permissions: ['Notifications', 'Microphone', 'Camera'],
-    lastUsed: 'Last accessed: 2 hours ago',
-    isGranted: true,
-    settingsUrl: 'x-apple.systempreferences:com.apple.preference.notifications',
-  },
-  {
-    id: 'chrome',
-    name: 'Google Chrome',
-    bundleId: 'com.google.Chrome',
-    permissions: ['Screen Recording', 'Microphone', 'Camera'],
-    lastUsed: 'Last accessed: Yesterday, 18:24',
-    isGranted: true,
-    settingsUrl: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
-  },
-  {
-    id: 'zoom',
-    name: 'Zoom Workplace',
-    bundleId: 'us.zoom.xos',
-    permissions: ['Microphone', 'Camera', 'Accessibility'],
-    lastUsed: 'Last accessed: 3 days ago',
-    isGranted: true,
-    settingsUrl: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera',
-  },
-  {
-    id: 'docker',
-    name: 'Docker Desktop',
-    bundleId: 'com.docker.docker',
-    permissions: ['Privileged Helper', 'Network Extensions'],
-    lastUsed: 'Last accessed: Today, 11:05',
-    isGranted: true,
-    settingsUrl: 'x-apple.systempreferences:com.apple.preference.security',
-  },
-];
+import {
+  DEFAULT_APP_PERMISSIONS,
+  type ProcessGroupDisplay,
+  type InstalledAppDisplay,
+  type AppPermissionDisplay,
+} from './apps/appsTypes';
+import { AppsPermissionsTab } from './apps/AppsPermissionsTab';
 
 /**
  * Props for AppsView component.
@@ -509,7 +414,7 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
                 onClick={handleHibernateAllIdle}
                 disabled={isHibernatingAll}
               >
-                {isHibernatingAll ? 'Hibernating...' : 'Hibernate Idle'}
+                {isHibernatingAll ? 'Hibernating...' : 'Hibernate'}
               </GlassButton>
             </div>
           </div>
@@ -953,96 +858,16 @@ export const AppsView: React.FC<AppsViewProps> = ({ isActive = true }) => {
 
         {/* Tab 5: Application Permissions with Last Used & Search */}
         {activeTab === 'permissions' && (
-          <div className="flex-1 min-h-0 flex flex-col">
-            {/* Standardized Subheader: Symmetrical vertical padding */}
-            <div className="flex items-center justify-between py-3.5 my-0.5 border-b border-slate-200 dark:border-white/10 shrink-0">
-              <div>
-                <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                  Application Privacy & Permissions ({filteredPermissions.length})
-                </h4>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Review granted macOS permissions and last access activity across installed applications.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleRefreshTab}
-                disabled={isRefreshing}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
-                title="Refresh application permissions"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-emerald-600 dark:text-volt-400' : ''}`} />
-                <span>Refresh</span>
-              </button>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto smooth-scroll-container space-y-3 pr-1.5 mt-3">
-              {filteredPermissions
-                .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
-                .map((perm) => (
-                  <div
-                    key={perm.id}
-                    className="p-3.5 rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] flex flex-col md:flex-row md:items-center justify-between gap-3"
-                  >
-                    <div className="flex items-start sm:items-center gap-3 min-w-0">
-                      <div className="p-2.5 rounded-xl bg-emerald-500/10 dark:bg-volt-400/10 border border-emerald-500/20 text-emerald-600 dark:text-volt-400 shrink-0">
-                        <KeyRound className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {perm.name}
-                          </h4>
-                          <span className="text-[10px] font-mono text-slate-400 truncate">
-                            {perm.bundleId}
-                          </span>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-volt-400 font-bold border border-emerald-500/20 shrink-0">
-                            GRANTED
-                          </span>
-                        </div>
-
-                        {/* Permissions Tags */}
-                        <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                          {perm.permissions.map((p) => (
-                            <span
-                              key={p}
-                              className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300"
-                            >
-                              {p}
-                            </span>
-                          ))}
-                        </div>
-
-                        {/* Last Used Telemetry */}
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">
-                          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>{perm.lastUsed}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <GlassButton
-                      size="sm"
-                      variant="secondary"
-                      className="shrink-0 self-end md:self-auto"
-                      icon={<ExternalLink className="w-3.5 h-3.5" />}
-                      onClick={() => openPermissionSettings(perm.settingsUrl)}
-                    >
-                      System Settings
-                    </GlassButton>
-                  </div>
-                ))}
-
-              {filteredPermissions.length === 0 && (
-                <div className="p-8 text-center text-slate-400 text-xs">
-                  No application permissions found matching &quot;{searchQuery}&quot;.
-                </div>
-              )}
-            </div>
-
-            {renderPagination(filteredPermissions.length)}
-          </div>
+          <AppsPermissionsTab
+            items={filteredPermissions}
+            currentPage={currentPage}
+            pageSize={PAGE_SIZE}
+            searchQuery={searchQuery}
+            isRefreshing={isRefreshing}
+            onRefresh={handleRefreshTab}
+            onOpenSettings={openPermissionSettings}
+            pagination={renderPagination(filteredPermissions.length)}
+          />
         )}
       </GlassCard>
     </div>

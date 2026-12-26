@@ -3,13 +3,14 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use tauri::State;
+use tauri::{Manager, State};
 use voltzity_core::storage::duplicates::{scan_duplicates, DuplicateGroup};
 use voltzity_core::storage::junk::DetailedJunkFolder;
 use voltzity_core::storage::{safe_trash_batch, scan_detailed_junk, TrashResult};
 use voltzity_core::telemetry::memory::MemorySnapshot;
 use voltzity_core::telemetry::{
-    capture_live_battery, AppProcessGroup, CpuSnapshot, NetworkSnapshot, TelemetryEngine,
+    capture_live_battery, AppProcessGroup, BatterySnapshot, CpuSnapshot, NetworkSnapshot,
+    TelemetryEngine,
 };
 
 /// Shared mobile application state managed by Tauri.
@@ -25,6 +26,8 @@ pub struct MobileTelemetrySnapshot {
     pub memory: MemorySnapshot,
     /// Battery level percentage (0-100).
     pub battery_percentage: f32,
+    /// Full cross-native battery telemetry snapshot.
+    pub battery: BatterySnapshot,
     /// Storage used in bytes.
     pub storage_used_bytes: u64,
     /// Storage total in bytes.
@@ -56,6 +59,7 @@ pub fn get_mobile_telemetry(
     Ok(MobileTelemetrySnapshot {
         memory,
         battery_percentage: battery.charge_percent as f32,
+        battery,
         storage_used_bytes,
         storage_total_bytes,
     })
@@ -137,11 +141,37 @@ pub fn trim_memory_cache(state: State<'_, MobileAppState>) -> Result<usize, Stri
     Ok(tele.trim_cache())
 }
 
-/// Scans accessible cache/log directories on mobile.
+/// Scans accessible cache/log directories on mobile (falling back to Tauri app cache dir on Android).
 #[tauri::command]
-pub async fn scan_detailed_junk_mobile() -> Result<Vec<DetailedJunkFolder>, String> {
+pub async fn scan_detailed_junk_mobile(
+    app: tauri::AppHandle,
+) -> Result<Vec<DetailedJunkFolder>, String> {
+    let cache_dir = app.path().app_cache_dir().ok();
     tauri::async_runtime::spawn_blocking(move || {
-        scan_detailed_junk(None).map_err(|e| e.to_string())
+        let mut results = scan_detailed_junk(None).unwrap_or_default();
+        if results.is_empty() {
+            if let Some(dir) = cache_dir {
+                if dir.exists() {
+                    let size_bytes: u64 = std::fs::read_dir(&dir)
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .filter_map(|e| e.metadata().ok())
+                        .map(|m| m.len())
+                        .sum();
+                    results.push(DetailedJunkFolder {
+                        id: "android-app-cache".to_string(),
+                        title: "App & WebView Cache".to_string(),
+                        path: dir.to_string_lossy().to_string(),
+                        size_bytes,
+                        safety: "Safe".to_string(),
+                        description: "Temporary app cache and WebView assets".to_string(),
+                        category: "System & App Caches".to_string(),
+                    });
+                }
+            }
+        }
+        Ok(results)
     })
     .await
     .map_err(|e| format!("Junk scan task panicked: {}", e))?

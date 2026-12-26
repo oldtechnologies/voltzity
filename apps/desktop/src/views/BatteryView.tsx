@@ -309,7 +309,7 @@ export const BatteryView: React.FC<BatteryViewProps> = ({ isActive = true }) => 
                 onClick={handleOptimizeBattery}
                 disabled={isOptimizing}
               >
-                {isOptimizing ? 'Optimizing...' : 'Optimize Battery'}
+                {isOptimizing ? 'Optimizing...' : 'Optimize'}
               </GlassButton>
             </div>
           </div>
@@ -418,7 +418,7 @@ export const BatteryView: React.FC<BatteryViewProps> = ({ isActive = true }) => 
                 >
                   <div className="flex items-center gap-3">
                     <div
-                      className={`p-2 rounded-lg font-mono text-[10px] font-bold ${
+                      className={`w-16 py-2 text-center rounded-lg font-mono text-[10px] font-bold shrink-0 ${
                         consumer.isPaused
                           ? 'bg-slate-200 dark:bg-white/10 text-slate-500'
                           : consumer.impact === 'High'

@@ -1,4 +1,4 @@
-package com.voltzity.mobile
+package com.oldtechnologies.voltzity
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

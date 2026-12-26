@@ -72,3 +72,23 @@ fn test_license_manager_gates_pro_features() {
     mgr.set_demo_override(true);
     assert!(mgr.check_feature_access("autopilot_rules").is_ok());
 }
+
+#[test]
+fn test_protected_system_roots_block_library_users_and_guest_email() {
+    use std::path::Path;
+    assert!(validate_user_path(Path::new("/Library")).is_err());
+    assert!(validate_user_path(Path::new("/Users")).is_err());
+    assert!(validate_user_path(Path::new("/var")).is_err());
+
+    let lan = LanServerState::new();
+    lan.set_account_email("guest@voltzity.local".to_string());
+    assert_eq!(lan.get_account_email(), "");
+}
+
+#[test]
+fn test_safe_trash_enforces_validation_directly() {
+    use voltzity_core::storage::{safe_trash, safe_trash_batch};
+    assert!(safe_trash("/", true).is_err());
+    assert!(safe_trash("/System", true).is_err());
+    assert!(safe_trash_batch(&["/Applications", "/usr/bin"], true).is_err());
+}

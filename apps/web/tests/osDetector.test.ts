@@ -10,12 +10,17 @@ describe('osDetector', () => {
     expect(res.fileName).toContain('aarch64.dmg');
   });
 
-  it('detects macOS Intel (x64)', () => {
+  it('defaults macOS frozen UA to Apple Silicon (ARM64) and detects Intel when x86 hinted', () => {
     const ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
-    const res = detectOs(ua, 'MacIntel');
-    expect(res.os).toBe('macOS');
-    expect(res.arch).toBe('x64');
-    expect(res.fileName).toContain('x64.dmg');
+    const siliconRes = detectOs(ua, 'MacIntel');
+    expect(siliconRes.os).toBe('macOS');
+    expect(siliconRes.arch).toBe('arm64');
+    expect(siliconRes.fileName).toContain('aarch64.dmg');
+
+    const intelRes = detectOs(ua, 'MacIntel', 'x86');
+    expect(intelRes.os).toBe('macOS');
+    expect(intelRes.arch).toBe('x64');
+    expect(intelRes.fileName).toContain('x64.dmg');
   });
 
   it('detects Windows 10/11 x64', () => {

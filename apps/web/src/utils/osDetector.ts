@@ -25,18 +25,21 @@ export interface OsDownloadInfo {
 }
 
 /**
- * Detects visitor's OS and CPU architecture from user-agent and navigator platform strings.
+ * Detects visitor's OS and CPU architecture from user-agent, platform, and optional architecture hint.
  *
  * @param userAgent - User agent string (defaults to navigator.userAgent).
  * @param platform - Platform string (defaults to navigator.platform).
+ * @param archHint - Optional high-entropy architecture hint (e.g. 'arm', 'arm64', 'x86', 'x64').
  * @returns Populated [`OsDownloadInfo`].
  */
 export function detectOs(
   userAgent: string = typeof navigator !== 'undefined' ? navigator.userAgent : '',
-  platform: string = typeof navigator !== 'undefined' ? navigator.platform || '' : ''
+  platform: string = typeof navigator !== 'undefined' ? navigator.platform || '' : '',
+  archHint: string = ''
 ): OsDownloadInfo {
   const ua = userAgent.toLowerCase();
   const plat = platform.toLowerCase();
+  const hint = archHint.toLowerCase();
 
   // Mobile checks first
   if (ua.includes('iphone') || ua.includes('ipad') || ua.includes('ipod')) {
@@ -59,15 +62,11 @@ export function detectOs(
     };
   }
 
-  // macOS
+  // macOS: browsers freeze UA to "Intel Mac OS X" even on Apple Silicon; default to Apple Silicon unless x86/x64 is confirmed
   if (plat.includes('mac') || ua.includes('macintosh') || ua.includes('mac os')) {
-    // Apple Silicon detection: MacIntel with maxTouchPoints > 1 or explicit arm/apple
-    const isArm =
-      ua.includes('arm64') ||
-      ua.includes('aarch64') ||
-      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && plat === 'macintel');
+    const isConfirmedIntel = hint === 'x86' || hint === 'x64';
 
-    if (isArm) {
+    if (!isConfirmedIntel) {
       return {
         os: 'macOS',
         arch: 'arm64',
@@ -121,4 +120,56 @@ export function detectOs(
     fileName: 'Voltzity_1.0.0_universal.dmg',
     downloadUrl: 'https://github.com/voltzity/voltzity/releases/latest',
   };
+}
+
+/**
+ * Resolves OS and CPU architecture asynchronously using Client Hints (`userAgentData`)
+ * and WebGL GPU renderer when available, falling back to `detectOs()`.
+ *
+ * @returns Populated [`OsDownloadInfo`].
+ */
+export async function detectOsAsync(): Promise<OsDownloadInfo> {
+  if (typeof navigator === 'undefined') {
+    return detectOs();
+  }
+
+  let archHint = '';
+
+  // 1. Chromium Client Hints (accurately distinguishes Apple Silicon 'arm' vs Intel 'x86')
+  const navWithUaData = navigator as Navigator & {
+    userAgentData?: {
+      getHighEntropyValues?: (hints: string[]) => Promise<{ architecture?: string }>;
+    };
+  };
+  if (navWithUaData.userAgentData?.getHighEntropyValues) {
+    try {
+      const hints = await navWithUaData.userAgentData.getHighEntropyValues(['architecture']);
+      if (hints.architecture) {
+        archHint = hints.architecture;
+      }
+    } catch {
+      // Ignore permission/sandbox denial
+    }
+  }
+
+  // 2. WebGL renderer fallback (distinguishes Apple M-series GPU vs Intel GPU in Safari/Firefox)
+  if (!archHint && typeof document !== 'undefined') {
+    try {
+      const canvas = document.createElement('canvas');
+      const gl = (canvas.getContext('webgl') || canvas.getContext('experimental-webgl')) as WebGLRenderingContext | null;
+      const debugInfo = gl?.getExtension('WEBGL_debug_renderer_info');
+      const renderer = debugInfo
+        ? String(gl?.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || '').toLowerCase()
+        : '';
+      if (renderer.includes('apple')) {
+        archHint = 'arm64';
+      } else if (renderer.includes('intel')) {
+        archHint = 'x86';
+      }
+    } catch {
+      // Ignore WebGL unavailable
+    }
+  }
+
+  return detectOs(navigator.userAgent, navigator.platform || '', archHint);
 }

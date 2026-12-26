@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Zap, Layers, Trash2, Copy, Code, SunMoon, Crown, BatteryCharging } from 'lucide-react';
+import { Search, Zap, Layers, Trash2, Copy, Code, SunMoon, Crown, BatteryCharging, Cpu, Wifi, AppWindow, Bot, Smartphone, Settings } from 'lucide-react';
 import { GlassCard } from './GlassCard';
 
 /**
@@ -33,6 +33,8 @@ export interface CommandPaletteProps {
   onClose: () => void;
   /** Custom list of available command actions. */
   actions?: CommandAction[];
+  /** Optional callback to navigate to a target application view. */
+  onNavigate?: (view: string) => void;
   /** Optional callback to toggle application theme. */
   onToggleTheme?: () => void;
   /** Optional callback to toggle developer demo Pro mode. */
@@ -56,6 +58,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   isOpen,
   onClose,
   actions = EMPTY_ACTIONS,
+  onNavigate,
   onToggleTheme,
   onToggleDemoPro,
   isPro = false,
@@ -78,7 +81,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         subtitle: 'Flush inactive memory caches and compress reclaimable pages',
         category: 'Memory',
         icon: <Zap className="w-4 h-4 text-volt-400" />,
-        onSelect: () => console.log('Purge RAM selected'),
+        onSelect: () => onNavigate?.('memory'),
       },
       {
         id: 'optimize-battery',
@@ -86,15 +89,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         subtitle: 'Throttle high-energy background daemons and enforce low power profile',
         category: 'Battery',
         icon: <BatteryCharging className="w-4 h-4 text-emerald-400" />,
-        onSelect: () => console.log('Optimize battery selected'),
+        onSelect: () => onNavigate?.('battery'),
       },
       {
         id: 'unload-tabs',
         title: 'Unload Inactive Browser Tabs',
         subtitle: 'Safely discard tabs older than 15 minutes via tabs.discard()',
-        category: 'Browser',
+        category: 'Auto Pilot',
         icon: <Layers className="w-4 h-4 text-sky-400" />,
-        onSelect: () => console.log('Unload tabs selected'),
+        onSelect: () => onNavigate?.('autopilot'),
       },
       {
         id: 'scan-junk',
@@ -102,7 +105,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         subtitle: 'Preview and clean OS caches, crash reports, and temp logs',
         category: 'Storage',
         icon: <Trash2 className="w-4 h-4 text-emerald-400" />,
-        onSelect: () => console.log('Scan junk selected'),
+        onSelect: () => onNavigate?.('storage'),
       },
       {
         id: 'scan-duplicates',
@@ -110,7 +113,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         subtitle: 'Two-stage 64KB + BLAKE3 cryptographic duplicate scan',
         category: 'Storage',
         icon: <Copy className="w-4 h-4 text-purple-400" />,
-        onSelect: () => console.log('Scan duplicates selected'),
+        onSelect: () => onNavigate?.('storage'),
       },
       {
         id: 'developer-bloat',
@@ -118,10 +121,63 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         subtitle: 'Stale node_modules, Rust target, and Xcode DerivedData',
         category: 'Storage',
         icon: <Code className="w-4 h-4 text-amber-400" />,
-        onSelect: () => console.log('Developer bloat selected'),
+        onSelect: () => onNavigate?.('storage'),
         proOnly: true,
       },
     ];
+
+    if (onNavigate) {
+      defaults.push(
+        {
+          id: 'nav-cpu',
+          title: 'Open CPU Telemetry',
+          subtitle: 'Inspect per-core utilization and active CPU consumers',
+          category: 'Vitals',
+          icon: <Cpu className="w-4 h-4 text-sky-400" />,
+          onSelect: () => onNavigate('cpu'),
+        },
+        {
+          id: 'nav-network',
+          title: 'Open Network Monitor',
+          subtitle: 'Inspect interface throughput and active connections',
+          category: 'Vitals',
+          icon: <Wifi className="w-4 h-4 text-cyan-400" />,
+          onSelect: () => onNavigate('network'),
+        },
+        {
+          id: 'nav-apps',
+          title: 'Open Apps Manager',
+          subtitle: 'Pause, hibernate, or uninstall running applications',
+          category: 'Cleanup',
+          icon: <AppWindow className="w-4 h-4 text-emerald-400" />,
+          onSelect: () => onNavigate('apps'),
+        },
+        {
+          id: 'nav-autopilot',
+          title: 'Open Auto Pilot',
+          subtitle: 'Configure automated rules and global app sleep policy',
+          category: 'Automation',
+          icon: <Bot className="w-4 h-4 text-volt-400" />,
+          onSelect: () => onNavigate('autopilot'),
+        },
+        {
+          id: 'nav-sync',
+          title: 'Open Mobile Sync',
+          subtitle: 'Pair and monitor connected Android devices',
+          category: 'Automation',
+          icon: <Smartphone className="w-4 h-4 text-purple-400" />,
+          onSelect: () => onNavigate('sync'),
+        },
+        {
+          id: 'nav-settings',
+          title: 'Open Settings',
+          subtitle: 'Preferences, safety whitelist, account, and updates',
+          category: 'System',
+          icon: <Settings className="w-4 h-4 text-slate-400" />,
+          onSelect: () => onNavigate('settings'),
+        }
+      );
+    }
 
     if (onToggleTheme) {
       defaults.push({
@@ -146,7 +202,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }
 
     return [...defaults, ...actions];
-  }, [actions, onToggleTheme, onToggleDemoPro]);
+  }, [actions, onNavigate, onToggleTheme, onToggleDemoPro]);
 
   /** Filtered actions matching search query */
   const filteredActions = useMemo(() => {
@@ -159,6 +215,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         a.category.toLowerCase().includes(lower)
     );
   }, [allActions, query]);
+
+  // Reset query and index when palette closes
+  useEffect(() => {
+    if (!isOpen) {
+      setQuery('');
+      setSelectedIndex(0);
+    }
+  }, [isOpen]);
 
   // Reset index when query changes
   useEffect(() => {

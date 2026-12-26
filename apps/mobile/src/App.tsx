@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MobileVitalsView } from './views/MobileVitalsView';
 import { MobileCleanupView } from './views/MobileCleanupView';
 import { RemoteControlView } from './views/RemoteControlView';
@@ -7,7 +7,7 @@ import { MobileSettingsView } from './views/MobileSettingsView';
 import { MobileProfileModal, MobileUserProfile } from './components/MobileProfileModal';
 import { MobileAuthModal } from './components/MobileAuthModal';
 import { MobileSyncProvider } from './context/MobileSyncContext';
-import { VoltLogo, SubscriptionModal } from '@voltzity/ui';
+import { VoltLogo, SubscriptionModal, FirebaseAuthService } from '@voltzity/ui';
 import {
   Activity,
   Trash2,
@@ -62,6 +62,18 @@ const MobileAppContent: React.FC = () => {
         const stored = localStorage.getItem('voltzity_user_profile');
         if (stored) {
           const parsed = JSON.parse(stored);
+          const isDev = Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
+          if (!isDev) {
+            if (String(parsed?.uid || '').startsWith('reserved_')) {
+              return DEFAULT_GUEST_USER;
+            }
+            return {
+              ...DEFAULT_GUEST_USER,
+              ...parsed,
+              role: 'free',
+              baseRole: 'free',
+            };
+          }
           return {
             ...DEFAULT_GUEST_USER,
             ...parsed,
@@ -83,6 +95,44 @@ const MobileAppContent: React.FC = () => {
       // Storage unavailable fallback
     }
   };
+
+  useEffect(() => {
+    let unsubAuth: (() => void) | undefined;
+    try {
+      unsubAuth = new FirebaseAuthService().subscribeToAuthState((profile) => {
+        if (profile) {
+          handleSaveProfile({
+            uid: profile.uid,
+            username: profile.username,
+            name: profile.name,
+            email: profile.email,
+            role: profile.role,
+            baseRole: profile.role,
+            provider:
+              profile.provider === 'google' || profile.provider === 'facebook'
+                ? profile.provider
+                : 'password',
+            linkedProviders: profile.linkedProviders,
+            hasChangedUsername: Boolean(profile.hasChangedUsername),
+          });
+        } else {
+          setUser((prev) => {
+            if (prev?.uid?.startsWith('reserved_')) return prev;
+            if (prev?.provider === 'guest') return prev;
+            try {
+              localStorage.setItem('voltzity_user_profile', JSON.stringify(DEFAULT_GUEST_USER));
+            } catch {}
+            return DEFAULT_GUEST_USER;
+          });
+        }
+      });
+    } catch {
+      // Offline or test environment fallback
+    }
+    return () => {
+      if (unsubAuth) unsubAuth();
+    };
+  }, []);
 
   /** Whether the active mobile user holds Pro entitlement */
   const isPro: boolean =
@@ -113,6 +163,13 @@ const MobileAppContent: React.FC = () => {
 
   /** Handles the 1-time lifetime username change */
   const handleUpdateUsername = (newUsername: string): void => {
+    if (user.hasChangedUsername) return;
+    const isFirebaseUser = user.provider !== 'guest' && !user.uid.startsWith('reserved_');
+    if (isFirebaseUser) {
+      void new FirebaseAuthService()
+        .updateProfileDetails(user.uid, { username: newUsername })
+        .catch(() => {});
+    }
     const updated: MobileUserProfile = {
       ...user,
       username: newUsername,
@@ -123,6 +180,7 @@ const MobileAppContent: React.FC = () => {
 
   /** Signs out active user into free guest mode */
   const handleSignOut = (): void => {
+    void new FirebaseAuthService().signOut().catch(() => {});
     handleSaveProfile(DEFAULT_GUEST_USER);
     setIsProfileModalOpen(false);
   };
@@ -195,16 +253,16 @@ const MobileAppContent: React.FC = () => {
         </div>
       </header>
 
-      {/* 2. Main Viewport Container (Adaptive Max-Width for Foldables and Tablets) */}
-      <main className="flex-1 overflow-y-auto p-4 bg-slate-100 dark:bg-[#070a10]">
-        <div className="w-full max-w-4xl mx-auto space-y-4">
+      {/* 2. Main Viewport Container (Fixed Card 1 + Scrollable Card 2 matching Desktop) */}
+      <main className="flex-1 min-h-0 overflow-hidden p-4 bg-slate-100 dark:bg-[#070a10] flex flex-col">
+        <div className="w-full max-w-4xl mx-auto flex-1 min-h-0 flex flex-col gap-3">
           {activeTab === 'vitals' && <MobileVitalsView />}
 
           {activeTab === 'cleanup' && <MobileCleanupView />}
 
           {activeTab === 'automation' && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-1.5">
+            <div className="flex-1 min-h-0 flex flex-col gap-3">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setAutomationTab('autopilot')}
@@ -238,30 +296,34 @@ const MobileAppContent: React.FC = () => {
                 />
               )}
               {automationTab === 'sync' && (
-                <RemoteControlView
-                  isPro={isPro}
-                  onUpgrade={handleProUpgrade}
-                />
+                <div className="flex-1 min-h-0 overflow-y-auto">
+                  <RemoteControlView
+                    isPro={isPro}
+                    onUpgrade={handleProUpgrade}
+                  />
+                </div>
               )}
             </div>
           )}
 
           {activeTab === 'settings' && (
-            <MobileSettingsView
-              role={user.role}
-              baseRole={user.baseRole}
-              isGuest={user.provider === 'guest' || user.uid === 'guest_mobile'}
-              userEmail={user.email}
-              userName={user.name}
-              onRequireAccount={() => setIsAuthModalOpen(true)}
-              onChangeRole={
-                user.provider === 'guest' ||
-                user.uid === 'guest_mobile' ||
-                (user.baseRole !== 'developer' && user.baseRole !== 'admin')
-                  ? undefined
-                  : handleChangeRole
-              }
-            />
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              <MobileSettingsView
+                role={user.role}
+                baseRole={user.baseRole}
+                isGuest={user.provider === 'guest' || user.uid === 'guest_mobile'}
+                userEmail={user.email}
+                userName={user.name}
+                onRequireAccount={() => setIsAuthModalOpen(true)}
+                onChangeRole={
+                  user.provider === 'guest' ||
+                  user.uid === 'guest_mobile' ||
+                  (user.baseRole !== 'developer' && user.baseRole !== 'admin')
+                    ? undefined
+                    : handleChangeRole
+                }
+              />
+            </div>
           )}
         </div>
       </main>
@@ -333,6 +395,7 @@ const MobileAppContent: React.FC = () => {
         onClose={() => setIsProfileModalOpen(false)}
         onOpenSignIn={() => setIsAuthModalOpen(true)}
         onUpdateUsername={handleUpdateUsername}
+        onUpdateProfile={handleSaveProfile}
         onSignOut={handleSignOut}
       />
 

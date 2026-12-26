@@ -105,4 +105,24 @@ describe('CommandPalette', () => {
     expect(handleUpgrade).not.toHaveBeenCalled();
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
+
+  it('navigates to the matching view when a default search action is clicked', () => {
+    const handleClose = vi.fn();
+    const handleNavigate = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen={true}
+        onClose={handleClose}
+        onNavigate={handleNavigate}
+      />
+    );
+
+    const input = screen.getByPlaceholderText(/Type a command/i);
+    fireEvent.change(input, { target: { value: 'purge' } });
+    fireEvent.click(screen.getByText('Purge RAM Working Set'));
+
+    expect(handleNavigate).toHaveBeenCalledWith('memory');
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
 });

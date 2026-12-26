@@ -37,6 +37,9 @@
 ### Common Commands
 
 ```bash
+# Copy environment template (optional for OAuth/Firebase features)
+cp .env.sample .env
+
 # Install workspace dependencies
 pnpm install
 
@@ -59,8 +62,19 @@ pnpm mobile:dev
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# TypeScript/React builds & Vitest suites
+# TypeScript/React typecheck, builds & Vitest suites
 pnpm --filter @voltzity/ui build
+for dir in packages/ui apps/desktop apps/mobile apps/web extensions/browser-bridge; do
+  (cd "$dir" && pnpm exec tsc --noEmit)
+done
 pnpm -r --if-present test
 pnpm -r --if-present build
 ```
+
+---
+
+## Security, License & Contributing
+
+- **License:** Free core is licensed under the [GNU General Public License v3.0](LICENSE). Commercial and App Store distributions are licensed separately by **Old Technologies**.
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) (includes our dual-license CLA).
+- **Security:** Please report vulnerabilities privately per [SECURITY.md](SECURITY.md).

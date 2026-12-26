@@ -1,18 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { GlassCard, GlassButton, RamGauge } from '@voltzity/ui';
+import {
+  GlassCard,
+  GlassButton,
+  RamGauge,
+  APP_SLEEP_POLICY_LABELS,
+  cycleSleepPolicy,
+  createDefaultAutoPilotRules,
+  type AutoPilotRule as RuleItem,
+  type AppSleepPolicy,
+} from '@voltzity/ui';
 import { Bot, Plus, Lock, Crown, X, ChevronDown, Clock, Sparkles } from 'lucide-react';
-
-/**
- * Representation of an automated optimization rule.
- */
-interface RuleItem {
-  id: number;
-  category: 'Battery' | 'Memory' | 'Apps' | 'Storage';
-  name: string;
-  trigger: string;
-  action: string;
-  enabled: boolean;
-}
 
 /**
  * Representation of a database historical optimization record.
@@ -44,75 +41,10 @@ export interface AutoPilotViewProps {
 export const AutoPilotView: React.FC<AutoPilotViewProps> = ({ role, onUpgrade }) => {
   const isLocked = role === 'free';
 
-  const [rules, setRules] = useState<RuleItem[]>([
-    {
-      id: 1,
-      category: 'Battery',
-      name: 'Auto Low Power / Eco-Mode',
-      trigger: 'When battery drops below 20% on battery power',
-      action: 'Hibernate idle background apps to conserve battery life',
-      enabled: !isLocked,
-    },
-    {
-      id: 2,
-      category: 'Battery',
-      name: 'Battery Longevity Desk Protection',
-      trigger: 'When connected to continuous AC desk power',
-      action: 'Enforce 80% desk protection policy & reduce background wakeups',
-      enabled: !isLocked,
-    },
-    {
-      id: 3,
-      category: 'Memory',
-      name: 'Auto Memory Compaction & Swap Guard',
-      trigger: 'When system memory crosses 80%',
-      action: 'Trim inactive app heap caches and prevent SSD swap thrashing',
-      enabled: !isLocked,
-    },
-    {
-      id: 4,
-      category: 'Memory',
-      name: 'Emergency Memory Relief',
-      trigger: 'When system memory crosses 85%',
-      action: 'Hibernate top idle background apps to immediately free RAM',
-      enabled: !isLocked,
-    },
-    {
-      id: 5,
-      category: 'Apps',
-      name: 'Idle Browser Tab Auto-Discard',
-      trigger: 'When tabs are inactive for > 15 minutes',
-      action: 'Safely unload dormant browser tabs without losing session state',
-      enabled: !isLocked,
-    },
-    {
-      id: 6,
-      category: 'Apps',
-      name: 'Orphaned Helper Process Sweeper',
-      trigger: 'Whenever an application is quit',
-      action: 'Cleanly suspend lingering background helper daemons',
-      enabled: !isLocked,
-    },
-    {
-      id: 7,
-      category: 'Storage',
-      name: 'Nightly Developer Bloat Clean',
-      trigger: 'Every day at 03:00 AM',
-      action: 'Clean old node_modules & target/ untouched for > 30 days',
-      enabled: false,
-    },
-    {
-      id: 8,
-      category: 'Storage',
-      name: 'macOS Trash Auto-Empty Guard',
-      trigger: 'When Trash volume exceeds 10 GB',
-      action: 'Safely purge files trashed more than 30 days ago',
-      enabled: false,
-    },
-  ]);
+  const [rules, setRules] = useState<RuleItem[]>(() => createDefaultAutoPilotRules(isLocked));
 
   const [history, setHistory] = useState<OptimizationRecord[]>([]);
-  const [appSleepPolicy, setAppSleepPolicy] = useState<'smart' | 'aggressive' | 'never'>(() => {
+  const [appSleepPolicy, setAppSleepPolicy] = useState<AppSleepPolicy>(() => {
     try {
       const saved = localStorage.getItem('voltzity_app_sleep_policy');
       return saved === 'aggressive' || saved === 'never' ? saved : 'smart';
@@ -127,12 +59,7 @@ export const AutoPilotView: React.FC<AutoPilotViewProps> = ({ role, onUpgrade })
       onUpgrade?.();
       return;
     }
-    const nextOrder: Record<'smart' | 'aggressive' | 'never', 'smart' | 'aggressive' | 'never'> = {
-      smart: 'aggressive',
-      aggressive: 'never',
-      never: 'smart',
-    };
-    const next = nextOrder[appSleepPolicy];
+    const next = cycleSleepPolicy(appSleepPolicy);
     setAppSleepPolicy(next);
     try {
       localStorage.setItem('voltzity_app_sleep_policy', next);
@@ -141,11 +68,7 @@ export const AutoPilotView: React.FC<AutoPilotViewProps> = ({ role, onUpgrade })
     }
   };
 
-  const sleepPolicyLabel: Record<'smart' | 'aggressive' | 'never', string> = {
-    smart: 'Smart (15m)',
-    aggressive: 'Aggressive',
-    never: 'Never Sleep',
-  };
+  const sleepPolicyLabel = APP_SLEEP_POLICY_LABELS;
 
   // State for + NEW RULE Modal
   const [isNewRuleModalOpen, setIsNewRuleModalOpen] = useState<boolean>(false);
@@ -374,7 +297,7 @@ export const AutoPilotView: React.FC<AutoPilotViewProps> = ({ role, onUpgrade })
                 icon={<Plus className="w-3.5 h-3.5" />}
                 onClick={isLocked ? onUpgrade : () => setIsNewRuleModalOpen(true)}
               >
-                New Rule
+                New
               </GlassButton>
             </div>
           </div>

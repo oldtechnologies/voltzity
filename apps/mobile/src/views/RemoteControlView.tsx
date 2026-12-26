@@ -317,7 +317,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({ isPro = fa
                   className="w-full h-9 text-xs font-bold justify-center cursor-pointer"
                   disabled={isConnecting || pinInput.replace(/\s+/g, '').length < 6}
                 >
-                  {isConnecting ? 'Handshaking...' : 'Pair Device'}
+                  {isConnecting ? 'Handshaking...' : 'Pair'}
                 </GlassButton>
               </form>
             </GlassCard>

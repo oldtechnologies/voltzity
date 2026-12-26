@@ -139,7 +139,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ isActive = true }) => 
                 onClick={handleManualRefresh}
                 disabled={isRefreshing}
               >
-                {isRefreshing ? 'Refreshing...' : 'Refresh Counters'}
+                {isRefreshing ? 'Refreshing...' : 'Refresh'}
               </GlassButton>
             </div>
           </div>

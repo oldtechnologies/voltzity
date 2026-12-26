@@ -130,7 +130,8 @@ describe('Desktop Telemetry Views', () => {
       expect(screen.getByText('82%')).toBeInTheDocument();
     });
 
-    const optimizeBtn = screen.getByRole('button', { name: /Optimize Battery/i });
+    const optimizeBtns = screen.getAllByRole('button', { name: /^Optimize$/i });
+    const optimizeBtn = optimizeBtns[optimizeBtns.length - 1];
     fireEvent.click(optimizeBtn);
 
     await waitFor(() => {

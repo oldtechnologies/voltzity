@@ -79,7 +79,7 @@ export function authenticateReservedAccount(
   const account = RESERVED_ACCOUNTS[normalized];
   if (!account) {
     return null;
-  }
+  } 
 
   // In local dev/test sandbox mode, reserved handles match their canonical handle as passphrase.
   return password === account.username ? account : null;

@@ -30,7 +30,7 @@ export const VoltLogo: React.FC<VoltLogoProps> = ({
     >
       {withGlow && (
         <span
-          className="absolute inset-0 rounded-xl bg-emerald-500/30 dark:bg-volt-400/30 blur-md pointer-events-none transform scale-110"
+          className="absolute inset-0 rounded-full bg-yellow-400/25 blur-md pointer-events-none transform scale-110"
         />
       )}
       <svg
@@ -41,18 +41,12 @@ export const VoltLogo: React.FC<VoltLogoProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="relative z-10"
       >
-        <rect
-          width="32"
-          height="32"
-          rx="8"
-          className="fill-slate-900 dark:fill-[#0c101c] stroke-slate-200 dark:stroke-white/10"
-          strokeWidth="1.2"
-        />
-        {/* Dynamic Voltage Lightning Path */}
+        {/* Backgroundless Yellow Voltage Emblem with Black Border (invariant across themes) */}
         <path
-          d="M17.5 4.5L7.5 17.5H16L14.5 27.5L24.5 14.5H16L17.5 4.5Z"
-          className="fill-emerald-500 dark:fill-volt-400"
-          strokeWidth="1"
+          d="M17.5 3.5L6.5 17.5H15.5L14 28.5L25.5 14.5H16.5L17.5 3.5Z"
+          fill="#FACC15"
+          stroke="#000000"
+          strokeWidth="1.75"
           strokeLinejoin="round"
         />
       </svg>

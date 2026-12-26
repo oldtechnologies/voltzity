@@ -70,7 +70,7 @@ describe('Mobile PRO-Only Feature Gating', () => {
     expect(screen.getByText(/Auto-Pilot is PRO Only/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Auto Low Power / Eco-Mode'));
-    fireEvent.click(screen.getByText('New Rule'));
+    fireEvent.click(screen.getByText('New'));
     fireEvent.click(screen.getByText(/Unlock PRO/i));
 
     expect(handleUpgrade).toHaveBeenCalledTimes(3);

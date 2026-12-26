@@ -7,7 +7,7 @@ import '@voltzity/ui/styles.css';
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <ErrorBoundary scope="WebRoot">
-      <ThemeProvider defaultTheme="dark">
+      <ThemeProvider defaultTheme="system" storageKey="voltzity-web-theme">
         <App />
       </ThemeProvider>
     </ErrorBoundary>

@@ -6,13 +6,37 @@ const tabActivityMap = new Map<number, number>();
 /** Native messaging port connected to Voltzity Desktop */
 let nativePort: chrome.runtime.Port | null = null;
 
+/**
+ * Validates and handles an incoming Native Messaging payload from Voltzity Desktop.
+ */
+export function handleNativeMessage(msg: unknown): { handled: boolean; action?: string } {
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg)) {
+    console.warn('[Voltzity Extension] Rejected malformed native message');
+    return { handled: false };
+  }
+  const action = (msg as { action?: unknown }).action;
+  if (action !== 'ping' && action !== 'discard_tabs') {
+    console.warn('[Voltzity Extension] Rejected unknown native action:', String(action));
+    return { handled: false };
+  }
+  if (action === 'discard_tabs') {
+    const idleMinutes = typeof (msg as { idleMinutes?: unknown }).idleMinutes === 'number'
+      ? Math.max(1, (msg as { idleMinutes: number }).idleMinutes)
+      : 15;
+    void runTabDiscardCycle(idleMinutes).catch((err) => {
+      console.warn('[Voltzity Extension] Native discard cycle failed:', err);
+    });
+  }
+  return { handled: true, action };
+}
+
 /** Attempts connection to Voltzity Desktop via Native Messaging */
 function connectDesktopHost() {
   try {
     if (typeof chrome !== 'undefined' && chrome.runtime?.connectNative) {
       nativePort = chrome.runtime.connectNative('com.voltzity.bridge');
       nativePort.onMessage.addListener((msg) => {
-        console.log('[Voltzity Extension] Message from Desktop host:', msg);
+        handleNativeMessage(msg);
       });
       nativePort.onDisconnect.addListener(() => {
         console.log('[Voltzity Extension] Native host disconnected. Operating in standalone mode.');
@@ -81,7 +105,9 @@ if (typeof chrome !== 'undefined' && chrome.alarms) {
   chrome.alarms.create('voltzity-tab-check', { periodInMinutes: 5 });
   chrome.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === 'voltzity-tab-check') {
-      runTabDiscardCycle(15);
+      void runTabDiscardCycle(15).catch((err) => {
+        console.warn('[Voltzity Extension] Scheduled tab discard failed:', err);
+      });
     }
   });
 

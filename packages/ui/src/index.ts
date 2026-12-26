@@ -26,9 +26,19 @@ export * from './components/EditSubscriptionModal';
 export * from './components/ToastBanner';
 export * from './components/ErrorBoundary';
 
+// Settings Subsystem
+export * from './settings/settingsTypes';
+export * from './settings/settingsConstants';
+export * from './settings/SettingsOverviewCards';
+export * from './settings/SettingsPolicyCards';
+
+// Auto-Pilot Subsystem
+export * from './autopilot/autoPilotCatalog';
+
 // Hooks
 export * from './hooks/useNotification';
 export * from './hooks/useAuthSession';
+export * from './firebase';
 
 // Utilities & Diagnostics
 export * from './utils/logger';

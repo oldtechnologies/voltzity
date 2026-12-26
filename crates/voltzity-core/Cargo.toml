@@ -1,6 +1,6 @@
 [package]
 name = "voltzity-core"
-version = "0.1.0"
+version = "0.0.1"
 edition = "2021"
 authors = ["Voltzity Team <team@voltzity.com>"]
 description = "Core engine for system telemetry, memory hibernation, storage cleaning, auto-pilot, and sync."
@@ -15,7 +15,6 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { version = "1.43", features = ["full"] }
 tokio-tungstenite = "0.26"
 futures-util = "0.3"
-tracing = "0.1"
 walkdir = "2.5"
 chrono = { version = "0.4", features = ["serde"] }
 rand = "0.8"

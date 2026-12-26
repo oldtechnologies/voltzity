@@ -590,7 +590,7 @@ pub async fn check_for_updates(app_handle: tauri::AppHandle) -> Result<UpdateChe
                 "5",
                 "-H",
                 "Accept: application/vnd.github+json",
-                "https://api.github.com/repos/voltzity/voltzity/releases/latest",
+                "https://api.github.com/repos/oldtecky/voltzity/releases/latest",
             ])
             .output();
 

@@ -273,7 +273,7 @@ export const MemoryView: React.FC<MemoryViewProps> = ({ isActive = true }) => {
                 onClick={handleInstantFix}
                 disabled={isPurging || selectedTargetsCount === 0}
               >
-                {isPurging ? 'Fixing...' : selectedTargetsCount === 0 ? 'Select Targets' : 'Fix Selected'}
+                {isPurging ? 'Fixing...' : 'Fix'}
               </GlassButton>
             </div>
           </div>
