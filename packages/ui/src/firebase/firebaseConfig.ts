@@ -2,26 +2,20 @@ import { initializeApp, getApps, getApp, type FirebaseApp, type FirebaseOptions 
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 
-/** Default Web SDK configuration for the `voltzity` Firebase project. */
+function readViteEnv(key: string): string {
+  if (typeof import.meta === 'undefined') return '';
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env;
+  return env?.[key]?.trim() ?? '';
+}
+
+/** Web SDK configuration loaded from `VITE_FIREBASE_*` environment variables. */
 const DEFAULT_FIREBASE_CONFIG: FirebaseOptions = {
-  apiKey:
-    (typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string> }).env?.VITE_FIREBASE_API_KEY) ||
-    'AIzaSyCGgy0HuwznyOEzpRH3rriC-43fOMlybMc',
-  authDomain:
-    (typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string> }).env?.VITE_FIREBASE_AUTH_DOMAIN) ||
-    'voltzity.firebaseapp.com',
-  projectId:
-    (typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string> }).env?.VITE_FIREBASE_PROJECT_ID) ||
-    'voltzity',
-  storageBucket:
-    (typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string> }).env?.VITE_FIREBASE_STORAGE_BUCKET) ||
-    'voltzity.firebasestorage.app',
-  messagingSenderId:
-    (typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string> }).env?.VITE_FIREBASE_MESSAGING_SENDER_ID) ||
-    '237898333135',
-  appId:
-    (typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string> }).env?.VITE_FIREBASE_APP_ID) ||
-    '1:237898333135:web:400b05cb86a617bd2070ba',
+  apiKey: readViteEnv('VITE_FIREBASE_API_KEY'),
+  authDomain: readViteEnv('VITE_FIREBASE_AUTH_DOMAIN'),
+  projectId: readViteEnv('VITE_FIREBASE_PROJECT_ID'),
+  storageBucket: readViteEnv('VITE_FIREBASE_STORAGE_BUCKET'),
+  messagingSenderId: readViteEnv('VITE_FIREBASE_MESSAGING_SENDER_ID'),
+  appId: readViteEnv('VITE_FIREBASE_APP_ID'),
 };
 
 /**
