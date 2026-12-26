@@ -118,9 +118,11 @@ export const App: React.FC = () => {
         <div className="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-center gap-4">
           <div>© 2026 Voltzity (voltzity.com). All rights reserved.</div>
           <div className="flex items-center gap-5">
-            <a href="https://github.com/voltzity/voltzity" target="_blank" rel="noopener noreferrer" className="hover:text-slate-900 dark:hover:text-white transition-colors">GitHub</a>
-            <a href="https://github.com/voltzity/voltzity/releases" target="_blank" rel="noopener noreferrer" className="hover:text-slate-900 dark:hover:text-white transition-colors">Releases</a>
-            <a href="#pricing" className="hover:text-slate-900 dark:hover:text-white transition-colors">Pro Subscription</a>
+            <a href="https://github.com/oldtechnologies/voltzity" target="_blank" rel="noopener noreferrer" className="hover:text-slate-900 dark:hover:text-white transition-colors">GitHub</a>
+            <a href="https://github.com/oldtechnologies/voltzity/releases" target="_blank" rel="noopener noreferrer" className="hover:text-slate-900 dark:hover:text-white transition-colors">Releases</a>
+            <a href="/privacy.html" className="hover:text-slate-900 dark:hover:text-white transition-colors">Privacy</a>
+            <a href="/terms.html" className="hover:text-slate-900 dark:hover:text-white transition-colors">Terms</a>
+            <a href="#pricing" className="hover:text-slate-900 dark:hover:text-white transition-colors">Pro</a>
           </div>
         </div>
       </footer>

@@ -294,11 +294,21 @@ pub fn get_license_tier(state: tauri::State<AppState>) -> Result<LicenseTier, Co
     Ok(state.license.current_tier())
 }
 
-/// Enables or disables the developer demo Pro override.
+/// Enables or disables the developer demo Pro override (debug builds only).
 #[tauri::command]
 pub fn toggle_demo_pro(enabled: bool, state: tauri::State<AppState>) -> Result<(), CommandError> {
-    state.license.set_demo_override(enabled);
-    Ok(())
+    #[cfg(debug_assertions)]
+    {
+        state.license.set_demo_override(enabled);
+        Ok(())
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = (enabled, state);
+        Err(CommandError(
+            "Demo Pro toggle is disabled in release builds.".to_string(),
+        ))
+    }
 }
 
 /// Returns the active 6-digit LAN pairing PIN.
