@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, User, Lock, ArrowRight, AlertCircle } from 'lucide-react';
+import { X, User, Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
 import {
   VoltLogo,
   authenticateReservedAccount,
   isReservedUsername,
   validateUsername,
+  validateSignUpFields,
   FirebaseAuthService,
 } from '@voltzity/ui';
 
@@ -59,8 +60,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   onLogin,
 }) => {
+  const [fullNameInput, setFullNameInput] = useState('');
   const [usernameInput, setUsernameInput] = useState('');
+  const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -83,10 +87,52 @@ export const AuthModal: React.FC<AuthModalProps> = ({
    *
    * @param e - Form submit event.
    */
-  const handleSubmit = async (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
     setErrorMsg(null);
+
+    if (isSignUp) {
+      const check = validateSignUpFields({
+        fullName: fullNameInput,
+        username: usernameInput,
+        email: emailInput,
+        password: passwordInput,
+        confirmPassword: confirmPasswordInput,
+      });
+      if (!check.valid) {
+        setErrorMsg(check.error || 'Please check your sign-up details.');
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        const authService = new FirebaseAuthService();
+        const cleanEmail = emailInput.trim();
+        const cleanName = fullNameInput.trim();
+        const cleanUser = usernameInput.trim().toLowerCase();
+        const profile = await authService.signUpWithEmail(cleanEmail, passwordInput, cleanName, cleanUser);
+
+        onLogin({
+          uid: profile.uid,
+          username: profile.username,
+          name: profile.name,
+          email: profile.email,
+          role: profile.role,
+          baseRole: profile.role,
+          provider: 'password',
+          linkedProviders: profile.linkedProviders ?? ['password'],
+          hasChangedUsername: Boolean(profile.hasChangedUsername),
+        });
+        onClose();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Sign-up failed.';
+        setErrorMsg(msg.replace(/^Firebase:\s*/i, ''));
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
 
     const identifier = usernameInput.trim();
     const pass = passwordInput.trim();
@@ -98,13 +144,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     const lowerId = identifier.toLowerCase();
 
-    // 1. Sign-Up vs Sign-In handling for reserved accounts (dev/test only)
-    if (isSignUp) {
-      if (isReservedUsername(lowerId)) {
-        setErrorMsg('This username is unavailable. Please choose another.');
-        return;
-      }
-    } else if (isReservedUsername(lowerId)) {
+    if (isReservedUsername(lowerId)) {
       const reserved = authenticateReservedAccount(lowerId, pass);
       if (!reserved) {
         setErrorMsg('Invalid username or password.');
@@ -124,26 +164,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    // 2. Resolve email + handle for Firebase Email/Password auth
+    // Resolve email + handle for Firebase Email/Password sign-in
     let emailForAuth = identifier;
-    let handleForProfile = identifier.split('@')[0] || 'user';
     if (!identifier.includes('@')) {
       const validation = validateUsername(identifier);
       if (!validation.valid) {
         setErrorMsg(validation.error || 'Enter a valid email or 4-7 alphanumeric username.');
         return;
       }
-      handleForProfile = validation.sanitized;
-      emailForAuth = `${handleForProfile}@voltzity.com`;
+      emailForAuth = `${validation.sanitized}@voltzity.com`;
     }
 
     setIsSubmitting(true);
     try {
       const authService = new FirebaseAuthService();
-      const displayName = handleForProfile.charAt(0).toUpperCase() + handleForProfile.slice(1);
-      const profile = isSignUp
-        ? await authService.signUpWithEmail(emailForAuth, pass, displayName, handleForProfile)
-        : await authService.signInWithEmail(emailForAuth, pass);
+      const profile = await authService.signInWithEmail(emailForAuth, pass);
 
       onLogin({
         uid: profile.uid,
@@ -253,23 +288,62 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           )}
 
           {/* 1. Credentials Form First */}
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <form onSubmit={handleSubmit} className="mt-6 space-y-3.5">
+            {isSignUp && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  Full Name
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Jane Doe"
+                    value={fullNameInput}
+                    onChange={(e) => setFullNameInput(e.target.value)}
+                    className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-300 dark:border-white/15 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:focus:ring-volt-400 focus:bg-white dark:focus:bg-white/10 transition-all shadow-sm"
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                Username or Email
+                {isSignUp ? 'Username' : 'Username or Email'}
               </label>
               <div className="relative">
                 <User className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
                 <input
                   type="text"
                   required
-                  placeholder="username"
+                  maxLength={isSignUp ? 7 : undefined}
+                  placeholder={isSignUp ? '4-7 alphanumeric' : 'username or email'}
                   value={usernameInput}
                   onChange={(e) => setUsernameInput(e.target.value)}
                   className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-300 dark:border-white/15 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:focus:ring-volt-400 focus:bg-white dark:focus:bg-white/10 transition-all shadow-sm"
                 />
               </div>
             </div>
+
+            {isSignUp && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  Email
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                  <input
+                    type="email"
+                    required
+                    placeholder="you@example.com"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-300 dark:border-white/15 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:focus:ring-volt-400 focus:bg-white dark:focus:bg-white/10 transition-all shadow-sm"
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
@@ -287,6 +361,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 />
               </div>
             </div>
+
+            {isSignUp && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  Confirm Password
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                  <input
+                    type="password"
+                    required
+                    placeholder="••••••••"
+                    value={confirmPasswordInput}
+                    onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                    className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-300 dark:border-white/15 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:focus:ring-volt-400 focus:bg-white dark:focus:bg-white/10 transition-all shadow-sm"
+                  />
+                </div>
+              </div>
+            )}
 
             <button
               type="submit"

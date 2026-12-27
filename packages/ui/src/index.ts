@@ -43,7 +43,9 @@ export * from './firebase';
 // Utilities & Diagnostics
 export * from './utils/logger';
 export * from './utils/formatters';
+export * from './utils/runtimeEnv';
 
 // Authentication & Identity
 export * from './auth/reservedAccounts';
 export * from './auth/rolePolicy';
+export * from './auth/emailValidation';

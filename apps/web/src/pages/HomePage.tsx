@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Trash2, Bot, Zap, ShieldCheck, Lock } from 'lucide-react';
+import { Activity, Trash2, Bot } from 'lucide-react';
 import { HeroSection } from '../components/HeroSection';
 
 const PRODUCT_PILLARS = [
@@ -23,24 +23,42 @@ const PRODUCT_PILLARS = [
   },
 ] as const;
 
-const WHY_VOLTZITY = [
+const COMPARISON_ROWS = [
   {
-    title: 'Lightweight & Native',
-    description:
-      'Built for speed with a tiny footprint, so monitoring your device never slows it down or drains your battery.',
-    icon: Zap,
+    feature: 'App footprint & memory usage',
+    voltzity: 'Tiny native binary',
+    cleaners: 'Heavy background agents',
+    monitors: 'High RAM (Electron-based)',
   },
   {
-    title: 'Safe by Default',
-    description:
-      'Essential system apps stay protected, cleanup shows a preview first, and removed files go straight to Trash so you can undo anytime.',
-    icon: ShieldCheck,
+    feature: 'Core vitals & safe cleanup price',
+    voltzity: 'Free forever (open core)',
+    cleaners: 'Paid subscription required',
+    monitors: 'Freemium or one-time fee',
   },
   {
-    title: 'Private & Open Source',
-    description:
-      'All system stats stay on your device with no account required. Review the source openly on GitHub anytime.',
-    icon: Lock,
+    feature: 'File deletion safety',
+    voltzity: 'Preview + OS Trash recovery',
+    cleaners: 'Often deletes permanently',
+    monitors: 'No built-in cleanup',
+  },
+  {
+    feature: 'Pause apps without losing work',
+    voltzity: 'Yes (protected whitelists)',
+    cleaners: 'Force-quits open apps',
+    monitors: 'View only',
+  },
+  {
+    feature: 'Account required',
+    voltzity: 'No (100% local by default)',
+    cleaners: 'Often required',
+    monitors: 'Varies',
+  },
+  {
+    feature: 'Open source transparency',
+    voltzity: 'Yes (GPLv3 core)',
+    cleaners: 'Closed source',
+    monitors: 'Usually closed source',
   },
 ] as const;
 
@@ -73,19 +91,30 @@ export const HomePage: React.FC = () => (
       <div className="container">
         <h2 className="section-heading">Why Voltzity</h2>
         <p className="section-lead">
-          Simple, trustworthy optimization built for everyday laptops, desktops, and phones.
+          See how Voltzity compares to typical paid cleaners and heavy desktop monitors.
         </p>
 
-        <div className="card-grid-3">
-          {WHY_VOLTZITY.map(({ title, description, icon: Icon }) => (
-            <div key={title} className="card">
-              <div className="card-icon-box">
-                <Icon size={18} />
-              </div>
-              <h3>{title}</h3>
-              <p>{description}</p>
-            </div>
-          ))}
+        <div className="table-wrap">
+          <table className="compare-table">
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th>Voltzity</th>
+                <th>Typical Cleaners</th>
+                <th>Heavy Monitors</th>
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARISON_ROWS.map((row) => (
+                <tr key={row.feature}>
+                  <td>{row.feature}</td>
+                  <td className="compare-highlight">{row.voltzity}</td>
+                  <td>{row.cleaners}</td>
+                  <td>{row.monitors}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
     </section>

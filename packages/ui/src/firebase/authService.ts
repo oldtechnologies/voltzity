@@ -5,6 +5,7 @@ import {
   linkWithCredential,
   linkWithPopup,
   onAuthStateChanged,
+  sendEmailVerification,
   signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -21,6 +22,7 @@ import {
 import { getFirebaseAuth } from './firebaseConfig';
 import { TauriOAuthTransport, type OAuthProviderName, type OAuthTransport } from './oauthTransport';
 import { FirestoreUserRepository, normalizeHandle } from './userRepository';
+import { validateEmailAddress } from '../auth/emailValidation';
 import { Logger } from '../utils/logger';
 import type { UserProfileDoc } from './types';
 
@@ -57,17 +59,29 @@ export class FirebaseAuthService {
     name: string,
     username: string
   ): Promise<UserProfileDoc> {
-    const cred: UserCredential = await createUserWithEmailAndPassword(this.auth, email.trim(), password);
-    const cleanHandle = normalizeHandle(username || email.split('@')[0] || 'user');
+    const cleanEmail = email.trim();
+    const emailCheck = validateEmailAddress(cleanEmail);
+    if (!emailCheck.valid) {
+      throw new Error(emailCheck.error || 'Please enter a valid email address.');
+    }
+
+    const cred: UserCredential = await createUserWithEmailAndPassword(this.auth, cleanEmail, password);
+    const cleanHandle = normalizeHandle(username || cleanEmail.split('@')[0] || 'user');
     const cleanName = name.trim() || cleanHandle;
     await updateProfile(cred.user, { displayName: cleanName });
+    try {
+      await sendEmailVerification(cred.user);
+      Logger.info('FirebaseAuth', `Sent verification email to uid=${cred.user.uid}`);
+    } catch (err) {
+      Logger.warn('FirebaseAuth', `Could not send verification email: ${String(err)}`);
+    }
     Logger.info('FirebaseAuth', `Signed up email user uid=${cred.user.uid}`);
 
     return this.repo.upsertUserProfile({
       uid: cred.user.uid,
       username: cleanHandle,
       name: cleanName,
-      email: cred.user.email || email.trim(),
+      email: cred.user.email || cleanEmail,
       provider: 'password',
       linkedProviders: ['password'],
       hasChangedUsername: false,

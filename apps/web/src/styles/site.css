@@ -1012,6 +1012,11 @@ body {
   font-weight: 500;
 }
 
+.compare-table td.compare-highlight {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 .callout {
   background-color: var(--bg-paper);
   border: 1px solid var(--divider);

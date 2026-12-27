@@ -5,6 +5,7 @@
  */
 
 import { Logger } from '../utils/logger';
+import { getRuntimeEnv } from '../utils/runtimeEnv';
 
 export type OAuthProviderName = 'google' | 'facebook';
 
@@ -41,13 +42,7 @@ export function isMobileTauriRuntime(): boolean {
 }
 
 function getEnvVar(key: string): string {
-  if (typeof import.meta !== 'undefined') {
-    const env = (import.meta as { env?: Record<string, string> }).env;
-    if (env && typeof env[key] === 'string') {
-      return env[key].trim();
-    }
-  }
-  return '';
+  return getRuntimeEnv(key);
 }
 
 function base64UrlEncode(bytes: Uint8Array): string {

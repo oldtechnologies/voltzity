@@ -9,6 +9,7 @@ const mockLinkPopup = vi.fn();
 const mockLinkCredential = vi.fn();
 const mockUpdatePassword = vi.fn();
 const mockUpdateProfile = vi.fn();
+const mockSendEmailVerification = vi.fn();
 const mockSignOut = vi.fn();
 const mockOnAuthStateChanged = vi.fn();
 
@@ -39,6 +40,7 @@ vi.mock('firebase/auth', () => {
     linkWithCredential: (...args: unknown[]) => mockLinkCredential(...args),
     updatePassword: (...args: unknown[]) => mockUpdatePassword(...args),
     updateProfile: (...args: unknown[]) => mockUpdateProfile(...args),
+    sendEmailVerification: (...args: unknown[]) => mockSendEmailVerification(...args),
     signOut: (...args: unknown[]) => mockSignOut(...args),
     onAuthStateChanged: (...args: unknown[]) => mockOnAuthStateChanged(...args),
   };

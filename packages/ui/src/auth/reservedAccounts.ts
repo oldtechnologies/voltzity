@@ -1,3 +1,5 @@
+import { isDevOrTestRuntime } from '../utils/runtimeEnv';
+
 /**
  * @file reservedAccounts.ts
  * Registry of reserved system account metadata, strict username format validation (4-7 alphanumeric),
@@ -66,12 +68,7 @@ export function authenticateReservedAccount(
   username: string,
   password: string
 ): ReservedAccount | null {
-  const isDevOrTest =
-    (typeof import.meta !== 'undefined' &&
-      (import.meta as { env?: { DEV?: boolean } }).env?.DEV === true) ||
-    (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test');
-
-  if (!isDevOrTest) {
+  if (!isDevOrTestRuntime()) {
     return null;
   }
 

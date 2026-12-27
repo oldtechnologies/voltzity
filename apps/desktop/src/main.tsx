@@ -1,9 +1,11 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { ThemeProvider, Logger } from '@voltzity/ui';
+import { ThemeProvider, Logger, setRuntimeEnv } from '@voltzity/ui';
 import App from './App';
 import '@voltzity/ui/styles.css';
 import './index.css';
+
+setRuntimeEnv(import.meta.env);
 
 if (typeof document !== 'undefined') {
   document.documentElement.classList.add('voltz-desktop-shell');
