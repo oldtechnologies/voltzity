@@ -66,6 +66,35 @@ export const HomePage: React.FC = () => (
   <>
     <HeroSection />
 
+    <section id="preview" className="section">
+      <div className="container">
+        <div className="demo-grid">
+          <div className="demo-frame demo-frame--desktop">
+            <video
+              src="/videos/desktop-demo.mp4"
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="metadata"
+              aria-label="Voltzity Desktop live demo"
+            />
+          </div>
+          <div className="demo-frame demo-frame--mobile">
+            <video
+              src="/videos/mobile-demo.mp4"
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="metadata"
+              aria-label="Voltzity Mobile live demo"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="features" className="section">
       <div className="container">
         <h2 className="section-heading">Features</h2>

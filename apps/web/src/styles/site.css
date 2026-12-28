@@ -478,6 +478,47 @@ body {
   color: var(--text-secondary);
 }
 
+/* Live Demo Showcase (75% Desktop / 25% Mobile) */
+.demo-grid {
+  display: grid;
+  grid-template-columns: 3fr 1fr;
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.demo-frame {
+  border-radius: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--divider);
+  background-color: var(--bg-elevated);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.demo-frame video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.demo-frame--mobile {
+  max-height: 540px;
+}
+
+@media (max-width: 768px) {
+  .demo-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .demo-frame--mobile {
+    max-width: 320px;
+    margin: 0 auto;
+    max-height: none;
+  }
+}
+
 /* Pricing */
 .pricing-toolbar {
   display: flex;
