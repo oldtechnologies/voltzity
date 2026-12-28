@@ -193,5 +193,5 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.oldtechnologies.voltzity
           releaseFiles: apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
-          track: internal
+          tracks: internal
           status: completed

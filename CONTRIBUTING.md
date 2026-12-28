@@ -10,7 +10,7 @@ Thanks for helping improve Voltzity!
    cp .env.sample .env
    pnpm install
    ```
-   Fill `.env` only if you are testing OAuth or Firebase features locally. Never commit `.env` or signing keys.
+   Fill `.env` only if you are testing Google OAuth or overriding `VITE_API_BASE_URL` locally. Never commit `.env` or signing keys.
 3. Open an issue first for major feature changes so we can align on scope.
 
 ## Before Opening a Pull Request
@@ -38,6 +38,23 @@ pnpm -r --if-present build
 - Do not introduce unnecessary permissions in Tauri capabilities or browser extension manifests.
 - Follow existing code style and add focused unit tests for behavioral changes.
 - Report security issues privately per [SECURITY.md](SECURITY.md) - never open public issues for vulnerabilities.
+
+## CI & Deployment Rules
+
+- **Cloudflare Worker (`voltzity`):** Auto-deploys on `master` pushes only when build watch paths match:
+  ```text
+  apps/web/**
+  workers/**
+  packages/ui/**
+  wrangler.jsonc
+  package.json
+  pnpm-lock.yaml
+  ```
+  Runtime secrets (`BETTER_AUTH_SECRET`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`) live under **Runtime → Variables & Secrets** only (never **Builds**).
+- **Desktop & Android Releases (`.github/workflows/release.yml`):** Triggered **only on `v*` tags** (e.g. `git tag v0.0.2 && git push origin v0.0.2`), never on normal `master` pushes.
+  - Builds macOS (`arm64` + `x64`), Windows, Linux, signed `latest.json` (1-click auto-updates), and Android `.apk`/`.aab`.
+  - Auto-uploads the `.aab` to Google Play Console (`internal` track) when `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is set and **Google Play Android Developer API** is enabled.
+- **PR / Push CI (`.github/workflows/ci.yml`):** Intentionally runs without `paths:` filters because `Rust Check, Clippy & Test` and `Typecheck, Test & Build` are **required** branch-protection checks; skipping them via `paths:` would prevent web-only PRs from auto-merging.
 
 ## Contributor License Agreement (CLA)
 
