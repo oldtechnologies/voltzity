@@ -2,6 +2,15 @@
 
 Thanks for helping improve Voltzity!
 
+## Branch Workflow (`beta` → `master`)
+
+- **`beta` (default branch):** Open all feature, fix, and documentation PRs against `beta`.
+  - Required checks: `Rust Check, Clippy & Test`, `Typecheck, Test & Build`, and CodeQL (`Analyze (actions)`, `Analyze (javascript-typescript)`, `Analyze (rust)`).
+  - **Auto-merge:** PRs targeting `beta` that touch only docs (`*.md`, `docs/*`, `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`) or carry the `auto-merge` label automatically squash-merge once all checks pass.
+  - Every push to `beta` builds Android `.aab` with an auto-incremented `versionCode` (`100 + GITHUB_RUN_NUMBER`) and uploads to **Google Play Console → `internal` track**.
+- **`master` (production):** Only accepts PRs from `beta` with **owner approval** and all required checks passing.
+  - Merging to `master` builds Desktop installers (macOS `arm64`/`x64`, Windows, Linux), signed `latest.json` (1-click auto-updates), and Android `.aab` → **Google Play Console → `production` track**.
+
 ## Getting Started
 
 1. Install prerequisites: **Rust** (stable + `clippy`), **Node.js 22+**, and **pnpm 9+**.
@@ -32,13 +41,6 @@ pnpm -r --if-present test
 pnpm -r --if-present build
 ```
 
-## Guidelines
-
-- Keep **Free core** tools cleanly separated from **Pro-only** modules (`crates/voltzity-core/src/license/entitlement.rs`).
-- Do not introduce unnecessary permissions in Tauri capabilities or browser extension manifests.
-- Follow existing code style and add focused unit tests for behavioral changes.
-- Report security issues privately per [SECURITY.md](SECURITY.md) - never open public issues for vulnerabilities.
-
 ## CI & Deployment Rules
 
 - **Cloudflare Worker (`voltzity`):** Auto-deploys on `master` pushes only when build watch paths match:
@@ -51,10 +53,15 @@ pnpm -r --if-present build
   pnpm-lock.yaml
   ```
   Runtime secrets (`BETTER_AUTH_SECRET`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`) live under **Runtime → Variables & Secrets** only (never **Builds**).
-- **Desktop & Android Releases (`.github/workflows/release.yml`):** Triggered **only on `v*` tags** (e.g. `git tag v0.0.2 && git push origin v0.0.2`), never on normal `master` pushes.
-  - Builds macOS (`arm64` + `x64`), Windows, Linux, signed `latest.json` (1-click auto-updates), and Android `.apk`/`.aab`.
-  - Auto-uploads the `.aab` to Google Play Console (`internal` track) when `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is set and **Google Play Android Developer API** is enabled.
+- **Android Version Automation:** CI sets `tauri.android.versionCode=$((100 + GITHUB_RUN_NUMBER))` and reads `versionName` from root `package.json`, avoiding Play Store duplicate version collisions.
 - **PR / Push CI (`.github/workflows/ci.yml`):** Intentionally runs without `paths:` filters because `Rust Check, Clippy & Test` and `Typecheck, Test & Build` are **required** branch-protection checks; skipping them via `paths:` would prevent web-only PRs from auto-merging.
+
+## Guidelines
+
+- Keep **Free core** tools cleanly separated from **Pro-only** modules (`crates/voltzity-core/src/license/entitlement.rs`).
+- Do not introduce unnecessary permissions in Tauri capabilities or browser extension manifests.
+- Follow existing code style and add focused unit tests for behavioral changes.
+- Report security issues privately per [SECURITY.md](SECURITY.md) - never open public issues for vulnerabilities.
 
 ## Contributor License Agreement (CLA)
 

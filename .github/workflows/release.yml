@@ -4,12 +4,16 @@ on:
   push:
     tags:
       - 'v*'
+    branches:
+      - beta
+      - master
 
 permissions:
   contents: write
 
 jobs:
   release:
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/master'
     permissions:
       contents: write
     strategy:
@@ -49,7 +53,7 @@ jobs:
       - name: Rust Cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: './crates/voltzity-core -> target'
+          workspaces: './apps/desktop/src-tauri -> target'
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -58,14 +62,24 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
       - name: Build Web & Extensions
         run: |
           pnpm --filter @voltzity/ui build
-          pnpm --filter @voltzity/browser-bridge build
-          pnpm --filter @voltzity/browser-bridge run build:firefox
           pnpm --filter @voltzity/web build
+          pnpm --filter @voltzity/browser-bridge build
+
+      - name: Resolve release tag name
+        id: rel_tag
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            VER=$(node -p "require('./package.json').version")
+            echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build Tauri Desktop Application
         uses: tauri-apps/tauri-action@v0
@@ -78,8 +92,8 @@ jobs:
           VITE_FACEBOOK_APP_ID: ${{ secrets.VITE_FACEBOOK_APP_ID }}
           VITE_API_BASE_URL: https://voltzity.com
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'Voltzity ${{ github.ref_name }}'
+          tagName: ${{ steps.rel_tag.outputs.tag }}
+          releaseName: 'Voltzity ${{ steps.rel_tag.outputs.tag }}'
           releaseBody: 'See release notes and SHA-256 checksums at voltzity.com'
           releaseDraft: false
           prerelease: false
@@ -129,6 +143,28 @@ jobs:
         with:
           workspaces: './apps/mobile/src-tauri -> target'
 
+      - name: Auto-increment Android versionCode & resolve Play track
+        id: meta
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          CODE=$((100 + GITHUB_RUN_NUMBER))
+          cat <<EOF > apps/mobile/src-tauri/gen/android/app/tauri.properties
+          tauri.android.versionName=${VER}
+          tauri.android.versionCode=${CODE}
+          EOF
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${CODE}" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF}" == "refs/heads/master" ]]; then
+            echo "track=production" >> "$GITHUB_OUTPUT"
+          else
+            echo "track=internal" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "release_tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "release_tag=v${VER}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Configure Android Release Keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -161,16 +197,17 @@ jobs:
       - name: Upload Android artifacts as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: voltzity-android-${{ github.ref_name }}
+          name: voltzity-android-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.version_code }}
           path: |
             apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
             apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
 
       - name: Upload Android artifacts to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/master'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ github.ref_name }}" \
+          gh release upload "${{ steps.meta.outputs.release_tag }}" \
             apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk \
             apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab \
             --clobber
@@ -186,12 +223,12 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Auto-upload AAB to Google Play Store (Internal testing)
+      - name: Auto-upload AAB to Google Play Store
         if: steps.play_check.outputs.enabled == 'true'
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.oldtechnologies.voltzity
           releaseFiles: apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
-          tracks: internal
+          tracks: ${{ steps.meta.outputs.track }}
           status: completed

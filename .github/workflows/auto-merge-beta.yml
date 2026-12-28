@@ -1,0 +1,49 @@
+name: Auto-Merge Beta PRs
+
+on:
+  pull_request:
+    branches: [beta]
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  enable-auto-merge:
+    name: Enable Auto-Merge for Docs or Labeled PRs
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check eligibility and enable squash auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          if echo ",$LABELS," | grep -q ",auto-merge,"; then
+            echo "PR #$PR_NUMBER has auto-merge label."
+            gh pr merge "$PR_NUMBER" --auto --squash --delete-branch
+            exit 0
+          fi
+
+          FILES=$(gh pr view "$PR_NUMBER" --json files --jq '.files[].path')
+          DOCS_ONLY=true
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              *.md|docs/*|LICENSE|CONTRIBUTING.md|SECURITY.md)
+                ;;
+              *)
+                DOCS_ONLY=false
+                break
+                ;;
+            esac
+          done <<< "$FILES"
+
+          if [ "$DOCS_ONLY" = "true" ] && [ -n "$FILES" ]; then
+            echo "PR #$PR_NUMBER is docs-only; enabling auto-merge."
+            gh pr merge "$PR_NUMBER" --auto --squash --delete-branch
+          else
+            echo "PR #$PR_NUMBER includes code changes and no auto-merge label; skipping."
+          fi
