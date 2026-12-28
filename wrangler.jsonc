@@ -4,8 +4,7 @@
   "compatibility_date": "2026-12-26",
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
-    "BETTER_AUTH_URL": "https://voltzity.com",
-    "BREVO_SENDER_EMAIL": "noreply@voltzity.com"
+    "BETTER_AUTH_URL": "https://voltzity.com"
   },
   "assets": {
     "directory": "./apps/web/dist",
