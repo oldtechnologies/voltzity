@@ -185,12 +185,37 @@ jobs:
       - name: Build UI & Android APK/AAB
         env:
           ANDROID_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+          CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
           VITE_GOOGLE_MOBILE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_MOBILE_CLIENT_ID }}
           VITE_FACEBOOK_APP_ID: ${{ secrets.VITE_FACEBOOK_APP_ID }}
           VITE_API_BASE_URL: https://voltzity.com
         run: |
           pnpm --filter @voltzity/ui build
           pnpm --filter @voltzity/mobile exec tauri android build --apk --aab
+
+      - name: Verify 16 KB ELF page alignment in AAB
+        run: |
+          python3 - <<'PY'
+          import struct, sys, zipfile, glob
+          aab = glob.glob("apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab")[0]
+          bad = []
+          with zipfile.ZipFile(aab) as z:
+              for name in sorted(n for n in z.namelist() if n.endswith(".so") and ("arm64-v8a" in n or "x86_64" in n)):
+                  data = z.read(name)
+                  e_phoff, = struct.unpack_from("<Q", data, 32)
+                  e_phentsize, e_phnum = struct.unpack_from("<HH", data, 54)
+                  aligns = []
+                  for i in range(e_phnum):
+                      off = e_phoff + i * e_phentsize
+                      if struct.unpack_from("<I", data, off)[0] == 1:
+                          aligns.append(struct.unpack_from("<Q", data, off + 48)[0])
+                  print(name, [hex(a) for a in aligns])
+                  if not aligns or any(a < 0x4000 for a in aligns):
+                      bad.append(name)
+          if bad:
+              sys.exit(f"ERROR: .so not 16 KB aligned: {bad}")
+          PY
 
       - name: Upload Android artifacts as workflow artifact
         uses: actions/upload-artifact@v4
