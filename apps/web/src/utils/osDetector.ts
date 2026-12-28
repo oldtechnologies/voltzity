@@ -58,7 +58,7 @@ export function detectOs(
       arch: 'arm64',
       label: 'Download for Android Companion',
       fileName: 'voltzity-mobile.apk',
-      downloadUrl: 'https://github.com/oldtechnologies/voltzity/releases/latest',
+      downloadUrl: 'https://github.com/oldtecky/voltzity/releases/latest',
     };
   }
 
@@ -73,7 +73,7 @@ export function detectOs(
         label: 'Download for macOS (Apple Silicon)',
         fileName: 'Voltzity_0.0.2_aarch64.dmg',
         downloadUrl:
-          'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.2_aarch64.dmg',
+          'https://github.com/oldtecky/voltzity/releases/latest/download/Voltzity_0.0.2_aarch64.dmg',
       };
     }
 
@@ -83,7 +83,7 @@ export function detectOs(
       label: 'Download for macOS (Intel)',
       fileName: 'Voltzity_0.0.2_x64.dmg',
       downloadUrl:
-        'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.2_x64.dmg',
+        'https://github.com/oldtecky/voltzity/releases/latest/download/Voltzity_0.0.2_x64.dmg',
     };
   }
 
@@ -96,7 +96,7 @@ export function detectOs(
       label: 'Download for Windows',
       fileName: 'Voltzity_0.0.2_x64-setup.exe',
       downloadUrl:
-        'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.2_x64-setup.exe',
+        'https://github.com/oldtecky/voltzity/releases/latest/download/Voltzity_0.0.2_x64-setup.exe',
     };
   }
 
@@ -108,7 +108,7 @@ export function detectOs(
       label: 'Download for Linux (.AppImage)',
       fileName: 'Voltzity_0.0.2_amd64.AppImage',
       downloadUrl:
-        'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.2_amd64.AppImage',
+        'https://github.com/oldtecky/voltzity/releases/latest/download/Voltzity_0.0.2_amd64.AppImage',
     };
   }
 
@@ -118,7 +118,7 @@ export function detectOs(
     arch: 'x64',
     label: 'Download Voltzity',
     fileName: 'Voltzity_0.0.2_aarch64.dmg',
-    downloadUrl: 'https://github.com/oldtechnologies/voltzity/releases/latest',
+    downloadUrl: 'https://github.com/oldtecky/voltzity/releases/latest',
   };
 }
 
