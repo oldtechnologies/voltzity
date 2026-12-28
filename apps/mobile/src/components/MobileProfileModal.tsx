@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  FirebaseAuthService,
+  VoltzityAuthService,
   GlassButton,
   validateUsername,
   formatDeviceIdentifier,
@@ -178,7 +178,7 @@ export const MobileProfileModal: React.FC<MobileProfileModalProps> = ({
   };
 
   const isGuest: boolean = user.provider === 'guest';
-  const isFirebaseUser: boolean = !isGuest && !user.uid.startsWith('reserved_');
+  const isCloudUser: boolean = !isGuest && !user.uid.startsWith('reserved_');
   const activeProviders = new Set<'password' | 'google' | 'facebook' | 'email'>(
     user.linkedProviders && user.linkedProviders.length > 0
       ? user.linkedProviders
@@ -190,8 +190,8 @@ export const MobileProfileModal: React.FC<MobileProfileModalProps> = ({
   const handleSaveName = async (): Promise<void> => {
     const clean = draftName.trim();
     if (!clean) return;
-    if (isFirebaseUser) {
-      await new FirebaseAuthService().updateProfileDetails(user.uid, { name: clean });
+    if (isCloudUser) {
+      await new VoltzityAuthService().updateProfileDetails(user.uid, { name: clean });
     }
     onUpdateProfile?.({ ...user, name: clean });
     setIsEditingName(false);
@@ -200,10 +200,10 @@ export const MobileProfileModal: React.FC<MobileProfileModalProps> = ({
   };
 
   const handleLinkProvider = async (provider: OAuthProviderName): Promise<void> => {
-    if (!isFirebaseUser || isLinking) return;
+    if (!isCloudUser || isLinking) return;
     setIsLinking(true);
     try {
-      const synced = await new FirebaseAuthService().linkProvider(provider);
+      const synced = await new VoltzityAuthService().linkProvider(provider);
       onUpdateProfile?.({
         ...user,
         linkedProviders: synced.linkedProviders ?? Array.from(new Set([...activeProviders, provider])),
@@ -212,7 +212,7 @@ export const MobileProfileModal: React.FC<MobileProfileModalProps> = ({
       setTimeout(() => setFeedbackNotice(null), 3000);
     } catch (err) {
       const msg = err instanceof Error ? err.message : `Failed to link ${provider}.`;
-      setUsernameError(msg.replace(/^Firebase:\s*/i, ''));
+      setUsernameError(msg);
     } finally {
       setIsLinking(false);
     }
@@ -455,7 +455,7 @@ export const MobileProfileModal: React.FC<MobileProfileModalProps> = ({
         </div>
 
         {/* Sign-In Options Section */}
-        {isFirebaseUser && (
+        {isCloudUser && (
           <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/90 dark:border-white/10 space-y-2">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               <Link2 className="w-3.5 h-3.5 text-emerald-600 dark:text-volt-400" />

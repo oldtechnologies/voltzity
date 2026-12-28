@@ -7,7 +7,7 @@ import { MobileSettingsView } from './views/MobileSettingsView';
 import { MobileProfileModal, MobileUserProfile } from './components/MobileProfileModal';
 import { MobileAuthModal } from './components/MobileAuthModal';
 import { MobileSyncProvider } from './context/MobileSyncContext';
-import { VoltLogo, SubscriptionModal, FirebaseAuthService } from '@voltzity/ui';
+import { VoltLogo, SubscriptionModal, VoltzityAuthService } from '@voltzity/ui';
 import {
   Activity,
   Trash2,
@@ -99,7 +99,7 @@ const MobileAppContent: React.FC = () => {
   useEffect(() => {
     let unsubAuth: (() => void) | undefined;
     try {
-      unsubAuth = new FirebaseAuthService().subscribeToAuthState((profile) => {
+      unsubAuth = new VoltzityAuthService().subscribeToAuthState((profile) => {
         if (profile) {
           handleSaveProfile({
             uid: profile.uid,
@@ -164,9 +164,9 @@ const MobileAppContent: React.FC = () => {
   /** Handles the 1-time lifetime username change */
   const handleUpdateUsername = (newUsername: string): void => {
     if (user.hasChangedUsername) return;
-    const isFirebaseUser = user.provider !== 'guest' && !user.uid.startsWith('reserved_');
-    if (isFirebaseUser) {
-      void new FirebaseAuthService()
+    const isCloudUser = user.provider !== 'guest' && !user.uid.startsWith('reserved_');
+    if (isCloudUser) {
+      void new VoltzityAuthService()
         .updateProfileDetails(user.uid, { username: newUsername })
         .catch(() => {});
     }
@@ -180,7 +180,7 @@ const MobileAppContent: React.FC = () => {
 
   /** Signs out active user into free guest mode */
   const handleSignOut = (): void => {
-    void new FirebaseAuthService().signOut().catch(() => {});
+    void new VoltzityAuthService().signOut().catch(() => {});
     handleSaveProfile(DEFAULT_GUEST_USER);
     setIsProfileModalOpen(false);
   };

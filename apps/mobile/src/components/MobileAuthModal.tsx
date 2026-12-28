@@ -6,7 +6,7 @@ import {
   isReservedUsername,
   validateUsername,
   validateSignUpFields,
-  FirebaseAuthService,
+  VoltzityAuthService,
 } from '@voltzity/ui';
 import { MobileUserProfile } from './MobileProfileModal';
 
@@ -46,12 +46,15 @@ export const MobileAuthModal: React.FC<MobileAuthModalProps> = ({
   const [isSignUp, setIsSignUp] = useState<boolean>(false);
   /** Validation or authentication error message */
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [pendingOtpUser, setPendingOtpUser] = useState<MobileUserProfile | null>(null);
+  const [otpInput, setOtpInput] = useState<string>('');
 
   if (!isOpen) return null;
 
   /**
-   * Handles Email/Username + Password Sign-Up or Sign-In via Firebase Auth.
+   * Handles Email/Username + Password Sign-Up or Sign-In via Cloudflare Worker API.
    *
    * @param e - Form submit event.
    * @returns Promise<void>
@@ -76,14 +79,14 @@ export const MobileAuthModal: React.FC<MobileAuthModalProps> = ({
 
       setIsSubmitting(true);
       try {
-        const authService = new FirebaseAuthService();
+        const authService = new VoltzityAuthService();
         const profile = await authService.signUpWithEmail(
           emailInput.trim(),
           passwordInput,
           fullNameInput.trim(),
           usernameInput.trim().toLowerCase()
         );
-        onLogin({
+        const userProfile: MobileUserProfile = {
           uid: profile.uid,
           username: profile.username,
           name: profile.name,
@@ -93,11 +96,16 @@ export const MobileAuthModal: React.FC<MobileAuthModalProps> = ({
           provider: 'password',
           linkedProviders: profile.linkedProviders ?? ['password'],
           hasChangedUsername: Boolean(profile.hasChangedUsername),
-        });
-        onClose();
+        };
+        setPendingOtpUser(userProfile);
+        setOtpInput('');
+        setNoticeMsg(
+          profile.otpWarning ||
+            `We sent a 6-digit verification code to ${profile.email} from noreply@voltzity.com.`
+        );
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Sign-up failed.';
-        setErrorMsg(msg.replace(/^Firebase:\s*/i, ''));
+        setErrorMsg(msg);
       } finally {
         setIsSubmitting(false);
       }
@@ -134,21 +142,23 @@ export const MobileAuthModal: React.FC<MobileAuthModalProps> = ({
       return;
     }
 
-    // Resolve email for Firebase Email/Password sign-in
-    let emailForAuth = identifier;
-    if (!identifier.includes('@')) {
-      const validation = validateUsername(identifier);
-      if (!validation.valid) {
-        setErrorMsg(validation.error || 'Enter a valid email or 4-7 alphanumeric username.');
-        return;
-      }
-      emailForAuth = `${validation.sanitized}@voltzity.com`;
-    }
+    // Email or username sign-in via Cloudflare Worker API (no OTP on login)
+    const loginIdentifier = identifier.includes('@')
+      ? identifier
+      : (() => {
+          const validation = validateUsername(identifier);
+          if (!validation.valid) {
+            setErrorMsg(validation.error || 'Enter a valid email or 4-7 alphanumeric username.');
+            return null;
+          }
+          return validation.sanitized;
+        })();
+    if (!loginIdentifier) return;
 
     setIsSubmitting(true);
     try {
-      const authService = new FirebaseAuthService();
-      const profile = await authService.signInWithEmail(emailForAuth, pass);
+      const authService = new VoltzityAuthService();
+      const profile = await authService.signInWithEmail(loginIdentifier, pass);
 
       onLogin({
         uid: profile.uid,
@@ -164,21 +174,63 @@ export const MobileAuthModal: React.FC<MobileAuthModalProps> = ({
       onClose();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed.';
-      setErrorMsg(msg.replace(/^Firebase:\s*/i, ''));
+      setErrorMsg(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (!pendingOtpUser || isSubmitting) return;
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setIsSubmitting(true);
+    try {
+      const authService = new VoltzityAuthService();
+      const verified = await authService.verifyEmailOtp(otpInput, pendingOtpUser.email);
+      onLogin({
+        ...pendingOtpUser,
+        name: verified.name,
+        username: verified.username,
+        role: verified.role,
+        baseRole: verified.role,
+      });
+      setPendingOtpUser(null);
+      setOtpInput('');
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Invalid verification code.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResendOtp = async (): Promise<void> => {
+    if (isSubmitting) return;
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setIsSubmitting(true);
+    try {
+      const authService = new VoltzityAuthService();
+      await authService.resendEmailOtp(pendingOtpUser?.email);
+      setNoticeMsg('A new 6-digit code has been sent to your email.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not resend code.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   /**
-   * Handles Google or Facebook OAuth authentication via Firebase Authentication.
+   * Handles Google or Facebook OAuth authentication (skips OTP verification).
    */
   const handleOAuthLogin = async (provider: 'google' | 'facebook'): Promise<void> => {
     if (isSubmitting) return;
     setErrorMsg(null);
     setIsSubmitting(true);
     try {
-      const authService = new FirebaseAuthService();
+      const authService = new VoltzityAuthService();
       const profile =
         provider === 'google'
           ? await authService.signInWithGoogle()
@@ -197,7 +249,7 @@ export const MobileAuthModal: React.FC<MobileAuthModalProps> = ({
       onClose();
     } catch (err) {
       const msg = err instanceof Error ? err.message : `${provider} Sign-In failed.`;
-      setErrorMsg(msg.replace(/^Firebase:\s*/i, ''));
+      setErrorMsg(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -225,10 +277,16 @@ export const MobileAuthModal: React.FC<MobileAuthModalProps> = ({
         <div className="flex flex-col items-center text-center">
           <VoltLogo size={46} withGlow={true} />
           <h3 className="text-xl font-black tracking-tight text-slate-900 dark:text-white mt-3">
-            {isSignUp ? 'Create Voltzity Account' : 'Sign In to Voltzity'}
+            {pendingOtpUser
+              ? 'Verify Your Email'
+              : isSignUp
+                ? 'Create Voltzity Account'
+                : 'Sign In to Voltzity'}
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-[270px] leading-relaxed">
-            Access system optimization, storage cleaners, and remote controls.
+            {pendingOtpUser
+              ? `Enter the 6-digit code sent to ${pendingOtpUser.email}.`
+              : 'Access system optimization, storage cleaners, and remote controls.'}
           </p>
         </div>
 
@@ -240,6 +298,64 @@ export const MobileAuthModal: React.FC<MobileAuthModalProps> = ({
           </div>
         )}
 
+        {noticeMsg && !errorMsg && (
+          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
+            {noticeMsg}
+          </div>
+        )}
+
+        {pendingOtpUser ? (
+          <form onSubmit={handleVerifyOtp} className="space-y-3.5 pt-1">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                6-Digit Code
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                autoFocus
+                placeholder="123456"
+                value={otpInput}
+                onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="w-full py-3 px-4 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-300 dark:border-white/15 text-center text-lg font-bold tracking-[0.5em] text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:focus:ring-volt-400"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting || otpInput.length !== 6}
+              className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white dark:bg-volt-400 dark:hover:bg-volt-300 dark:text-obsidian-950 text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-60"
+            >
+              {isSubmitting ? 'Verifying...' : 'Verify Email'}
+            </button>
+
+            <div className="flex items-center justify-between pt-2 pb-1">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleResendOtp}
+                className="text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline cursor-pointer disabled:opacity-50"
+              >
+                Resend code
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onLogin(pendingOtpUser);
+                  setPendingOtpUser(null);
+                  setOtpInput('');
+                  onClose();
+                }}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white cursor-pointer"
+              >
+                Verify later
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
         {/* Credentials Form */}
         <form onSubmit={handleSubmit} className="space-y-3.5 pt-1">
           {isSignUp && (
@@ -423,6 +539,8 @@ export const MobileAuthModal: React.FC<MobileAuthModalProps> = ({
             )}
           </button>
         </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -31,7 +31,7 @@ const AutoPilotView = lazy(() => import('./views/AutoPilotView').then((m) => ({ 
 const LanSyncView = lazy(() => import('./views/LanSyncView').then((m) => ({ default: m.LanSyncView })));
 const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })));
 import { AuthModal, UserProfile } from './components/AuthModal';
-import { FirebaseAuthService } from '@voltzity/ui';
+import { VoltzityAuthService } from '@voltzity/ui';
 import { EditProfileModal } from './components/EditProfileModal';
 import { UserProfileMenu } from './components/UserProfileMenu';
 
@@ -222,7 +222,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     let unsubAuth: (() => void) | undefined;
     try {
-      unsubAuth = new FirebaseAuthService().subscribeToAuthState((profile) => {
+      unsubAuth = new VoltzityAuthService().subscribeToAuthState((profile) => {
         if (profile) {
           const syncedUser: UserProfile = {
             uid: profile.uid,
@@ -282,7 +282,7 @@ export const App: React.FC = () => {
 
   /** Signs out active user into free guest mode */
   const handleSignOut = () => {
-    void new FirebaseAuthService().signOut().catch(() => {});
+    void new VoltzityAuthService().signOut().catch(() => {});
     setUser({
       uid: 'guest_user',
       username: 'guest',

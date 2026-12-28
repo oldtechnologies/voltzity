@@ -161,7 +161,7 @@ export class TauriOAuthTransport implements OAuthTransport {
     state: string
   ): Promise<OAuthTokenResult> {
     const invoke = getTauriInternals().invoke;
-    const redirectUri = 'https://voltzity.firebaseapp.com/auth/callback';
+    const redirectUri = 'https://voltzity.com/auth/callback';
 
     let authUrl = '';
     let tokenEndpoint = '';

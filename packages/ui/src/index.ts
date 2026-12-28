@@ -38,7 +38,7 @@ export * from './autopilot/autoPilotCatalog';
 // Hooks
 export * from './hooks/useNotification';
 export * from './hooks/useAuthSession';
-export * from './firebase';
+export * from './api';
 
 // Utilities & Diagnostics
 export * from './utils/logger';

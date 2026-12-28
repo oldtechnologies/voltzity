@@ -1,5 +1,5 @@
-export * from './firebaseConfig';
 export * from './types';
-export * from './userRepository';
+export * from './apiClient';
 export * from './oauthTransport';
+export * from './userRepository';
 export * from './authService';

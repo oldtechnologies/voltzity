@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, User, Mail, Lock, Check, AlertCircle, Link2 } from 'lucide-react';
 import {
-  FirebaseAuthService,
+  VoltzityAuthService,
   GlassButton,
   isReservedUsername,
   validateUsername,
@@ -124,12 +124,12 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       return;
     }
 
-    const isFirebaseUser = user.provider !== 'guest' && !user.uid.startsWith('reserved_');
+    const isCloudUser = user.provider !== 'guest' && !user.uid.startsWith('reserved_');
     setIsBusy(true);
     try {
       let nextHasChangedUsername = Boolean(user.hasChangedUsername) || wantsUsernameChange;
-      if (isFirebaseUser) {
-        const authService = new FirebaseAuthService();
+      if (isCloudUser) {
+        const authService = new VoltzityAuthService();
         const synced = await authService.updateProfileDetails(user.uid, {
           name: trimmedName,
           username: wantsUsernameChange ? usernameCheck.sanitized : undefined,
@@ -160,7 +160,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       }, 600);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to update profile.';
-      setError(msg.replace(/^Firebase:\s*/i, ''));
+      setError(msg);
     } finally {
       setIsBusy(false);
     }
@@ -171,14 +171,14 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     setError(null);
     setIsBusy(true);
     try {
-      const synced = await new FirebaseAuthService().linkProvider(provider);
+      const synced = await new VoltzityAuthService().linkProvider(provider);
       onSave({
         ...user,
         linkedProviders: synced.linkedProviders ?? Array.from(new Set([...(user.linkedProviders ?? [user.provider]), provider])),
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : `Failed to link ${provider}.`;
-      setError(msg.replace(/^Firebase:\s*/i, ''));
+      setError(msg);
     } finally {
       setIsBusy(false);
     }

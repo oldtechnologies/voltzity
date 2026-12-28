@@ -1,8 +1,22 @@
 {
   "name": "voltzity",
+  "main": "./workers/api/index.js",
   "compatibility_date": "2026-12-26",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "BETTER_AUTH_URL": "https://voltzity.com",
+    "BREVO_SENDER_EMAIL": "noreply@voltzity.com"
+  },
   "assets": {
     "directory": "./apps/web/dist",
-    "not_found_handling": "single-page-application"
-  }
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "voltzity-db",
+      "database_id": "28585091-308c-4f7c-ad30-677bd61d9472"
+    }
+  ]
 }

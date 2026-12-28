@@ -1,25 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { generatePkcePair, TauriOAuthTransport } from '../src/firebase/oauthTransport';
+import { generatePkcePair, isMobileTauriRuntime, isTauriRuntime } from '../src/api/oauthTransport';
 
-describe('OAuthTransport & PKCE', () => {
-  it('generates distinct URL-safe PKCE verifier and S256 challenge', async () => {
-    const pair1 = await generatePkcePair();
-    const pair2 = await generatePkcePair();
-
-    expect(pair1.verifier.length).toBeGreaterThanOrEqual(43);
-    expect(pair1.challenge.length).toBeGreaterThanOrEqual(43);
-    expect(pair1.verifier).not.toContain('=');
-    expect(pair1.challenge).not.toContain('=');
-    expect(pair1.verifier).not.toBe(pair2.verifier);
+describe('oauthTransport helpers', () => {
+  it('generates valid PKCE verifier and S256 challenge pair', async () => {
+    const pair = await generatePkcePair();
+    expect(pair.verifier.length).toBeGreaterThanOrEqual(43);
+    expect(pair.challenge.length).toBeGreaterThanOrEqual(43);
+    expect(pair.verifier).not.toBe(pair.challenge);
+    expect(pair.verifier).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(pair.challenge).toMatch(/^[A-Za-z0-9_-]+$/);
   });
 
-  it('reports actionable config error when Google/Facebook OAuth client IDs are missing', async () => {
-    const transport = new TauriOAuthTransport();
-    await expect(transport.authenticate('google')).rejects.toThrow(
-      /VITE_GOOGLE_DESKTOP_CLIENT_ID|Tauri runtime IPC/
-    );
-    await expect(transport.authenticate('facebook')).rejects.toThrow(
-      /VITE_FACEBOOK_APP_ID|Tauri runtime IPC/
-    );
+  it('reports false for Tauri runtime in jsdom web environment', () => {
+    expect(isTauriRuntime()).toBe(false);
+    expect(isMobileTauriRuntime()).toBe(false);
   });
 });

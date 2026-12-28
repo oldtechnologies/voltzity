@@ -34,7 +34,7 @@ pub fn validate_oauth_endpoint(url_str: &str) -> Result<reqwest::Url, String> {
     Ok(parsed)
 }
 
-/// Token payload returned to the frontend for Firebase `signInWithCredential`.
+/// Token payload returned to the frontend for Cloudflare Worker OAuth verification.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct OAuthTokenResponse {
     pub id_token: Option<String>,

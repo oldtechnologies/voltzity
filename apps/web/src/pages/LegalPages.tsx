@@ -15,13 +15,13 @@ export const PrivacyPage: React.FC = () => (
         <h2>1. Data We Process</h2>
         <ul>
           <li><strong>Local system telemetry:</strong> CPU, memory, battery, network, and storage metrics stay on your device unless you enable LAN Sync with your own mobile device over local Wi-Fi.</li>
-          <li><strong>Account data (optional):</strong> If you sign in via email, Google, or Facebook, Firebase Authentication and Cloud Firestore store your UID, name, username, email, and synced preferences (device metadata, Auto-Pilot rules, optimization logs).</li>
+          <li><strong>Account data (optional):</strong> If you sign in via email, Google, or Facebook, our Cloudflare Workers API and D1 database store your UID, name, username, email, email verification status, and synced preferences (device metadata, Auto-Pilot rules, optimization logs).</li>
           <li><strong>Browser extension:</strong> Requests only minimal Manifest V3 permissions (<code>tabs</code>, <code>storage</code>, <code>alarms</code>, <code>nativeMessaging</code>) to discard idle tabs locally. No browsing history is sent to our servers.</li>
         </ul>
 
         <h2>2. Third-Party Services</h2>
         <p>
-          We use Google Firebase (Authentication &amp; Firestore) for optional sign-in and cloud sync, and Cloudflare to serve <code>voltzity.com</code>. We do not sell your personal data.
+          We use Cloudflare Workers and D1 for optional sign-in, cloud sync, and serving <code>voltzity.com</code>, Brevo to send one-time email verification codes for custom email sign-ups, and Google/Facebook OAuth only if you choose social sign-in. We do not sell your personal data.
         </p>
 
         <h2>3. Your Choices &amp; Deletion</h2>
@@ -96,8 +96,8 @@ export const DeleteAccountPage: React.FC = () => (
 
         <h2>What Gets Deleted</h2>
         <ul>
-          <li>Your Firebase Authentication account (email, UID, linked Google/Facebook providers).</li>
-          <li>Your Cloud Firestore profile, registered devices, Auto-Pilot rules, and optimization logs.</li>
+          <li>Your Voltzity account (email, UID, linked Google/Facebook providers, session tokens).</li>
+          <li>Your profile, registered devices, Auto-Pilot rules, and optimization logs stored in Cloudflare D1.</li>
         </ul>
 
         <h2>Retention &amp; Timeline</h2>
