@@ -143,15 +143,12 @@ jobs:
         with:
           workspaces: './apps/mobile/src-tauri -> target'
 
-      - name: Auto-increment Android versionCode & resolve Play track
+      - name: Resolve Android versionCode & Play track
         id: meta
         run: |
           VER=$(node -p "require('./package.json').version")
           CODE=$((100 + GITHUB_RUN_NUMBER))
-          cat <<EOF > apps/mobile/src-tauri/gen/android/app/tauri.properties
-          tauri.android.versionName=${VER}
-          tauri.android.versionCode=${CODE}
-          EOF
+          echo "Resolved version=${VER}, versionCode=${CODE}"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "version_code=${CODE}" >> "$GITHUB_OUTPUT"
           if [[ "${GITHUB_REF}" == "refs/heads/master" ]]; then
@@ -187,6 +184,7 @@ jobs:
 
       - name: Build UI & Android APK/AAB
         env:
+          ANDROID_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
           VITE_GOOGLE_MOBILE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_MOBILE_CLIENT_ID }}
           VITE_FACEBOOK_APP_ID: ${{ secrets.VITE_FACEBOOK_APP_ID }}
           VITE_API_BASE_URL: https://voltzity.com
@@ -229,6 +227,7 @@ jobs:
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.oldtechnologies.voltzity
+          releaseName: "${{ steps.meta.outputs.version }} (${{ steps.meta.outputs.version_code }})"
           releaseFiles: apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
           tracks: ${{ steps.meta.outputs.track }}
           status: completed
