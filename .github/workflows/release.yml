@@ -158,12 +158,19 @@ jobs:
           pnpm --filter @voltzity/ui build
           pnpm --filter @voltzity/mobile exec tauri android build --apk --aab
 
-      - name: Upload Android artifacts to GitHub Release
-        uses: softprops/action-gh-release@v2
+      - name: Upload Android artifacts as workflow artifact
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ github.ref_name }}
-          files: |
+          name: voltzity-android-${{ github.ref_name }}
+          path: |
             apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
             apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
+
+      - name: Upload Android artifacts to GitHub Release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.ref_name }}" \
+            apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk \
+            apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab \
+            --clobber
