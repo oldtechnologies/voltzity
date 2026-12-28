@@ -9,7 +9,7 @@ Thanks for helping improve Voltzity!
   - **Auto-merge:** PRs targeting `beta` that touch only docs (`*.md`, `docs/*`, `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`) or carry the `auto-merge` label automatically squash-merge once all checks pass.
   - Every push to `beta` builds Android `.aab` with an auto-incremented `versionCode` (`100 + GITHUB_RUN_NUMBER`) and uploads to **Google Play Console → `internal` track**.
 - **`master` (production):** Only accepts PRs from `beta` with **owner approval** and all required checks passing.
-  - Merging to `master` builds Desktop installers (macOS `arm64`/`x64`, Windows, Linux), signed `latest.json` (1-click auto-updates), and Android `.aab` → **Google Play Console → `production` track**.
+  - Merging to `master` builds Desktop installers (macOS `arm64`/`x64`, Windows, Linux) and signed `latest.json` (1-click auto-updates). Android is **promoted** from `internal` → `production` in Play Console (zero rebuild, exact same tested binary).
 
 ## Getting Started
 

@@ -102,6 +102,7 @@ jobs:
 
   android:
     name: Android APK & AAB
+    if: github.ref == 'refs/heads/beta' || startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
     runs-on: ubuntu-22.04
@@ -254,5 +255,5 @@ jobs:
           packageName: com.oldtechnologies.voltzity
           releaseName: "${{ steps.meta.outputs.version }} (${{ steps.meta.outputs.version_code }})"
           releaseFiles: apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
-          tracks: ${{ steps.meta.outputs.track }}
+          tracks: internal
           status: completed
