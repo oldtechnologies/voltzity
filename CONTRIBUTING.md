@@ -7,9 +7,9 @@ Thanks for helping improve Voltzity!
 - **`beta` (default branch):** Open all feature, fix, and documentation PRs against `beta`.
   - Required checks: `Rust Check, Clippy & Test`, `Typecheck, Test & Build`, and CodeQL (`Analyze (actions)`, `Analyze (javascript-typescript)`, `Analyze (rust)`).
   - **Auto-merge:** PRs targeting `beta` that touch only docs (`*.md`, `docs/*`, `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`) or carry the `auto-merge` label automatically squash-merge once all checks pass.
-  - Every push to `beta` builds Android `.aab` with an auto-incremented `versionCode` (`100 + GITHUB_RUN_NUMBER`) and uploads to **Google Play Console → `internal` track**.
-- **`master` (production):** Only accepts PRs from `beta` with **owner approval** and all required checks passing.
-  - Merging to `master` builds Desktop installers (macOS `arm64`/`x64`, Windows, Linux) and signed `latest.json` (1-click auto-updates). Android is **promoted** from `internal` → `production` in Play Console (zero rebuild, exact same tested binary).
+  - Every push to `beta` builds Android `.aab` (16 KB ELF verified) with auto-incremented `versionCode` (`100 + GITHUB_RUN_NUMBER`), uploads to **Play Console → `internal` track**, and tags the exact commit with `vc-<versionCode>`.
+- **`master` (production):** Only accepts PRs from `beta` with **owner approval** and all required checks passing. Use **Merge commit** (not squash).
+  - Merging `beta → master` builds Desktop installers + signed `latest.json` and **auto-promotes the exact approved `vc-<versionCode>`** from `internal` → `production` (zero rebuild, zero race condition with newer `beta` commits).
 
 ## Getting Started
 
