@@ -17,5 +17,10 @@
       "database_name": "voltzity-db",
       "database_id": "28585091-308c-4f7c-ad30-677bd61d9472"
     }
-  ]
+  ],
+  "previews": {
+    "vars": {
+      "BREVO_SENDER_EMAIL": "noreply@voltzity.com"
+    }
+  }
 }
