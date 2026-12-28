@@ -462,7 +462,7 @@ export const MobileProfileModal: React.FC<MobileProfileModalProps> = ({
               <span>Sign-In Options</span>
             </div>
             <div className="flex flex-wrap gap-2">
-              {(['google', 'facebook'] as const).map((prov) => {
+              {(['google'] as const).map((prov) => {
                 const linked = activeProviders.has(prov);
                 return (
                   <button
