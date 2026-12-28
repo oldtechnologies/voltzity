@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   LicenseTier,
   Logger,
@@ -106,6 +106,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [isCheckingUpdates, setIsCheckingUpdates] = useState<boolean>(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const pendingUpdateRef = useRef<{ downloadAndInstall: () => Promise<void> } | null>(null);
 
   useEffect(() => {
     const loadWhitelist = async (): Promise<void> => {
@@ -145,23 +146,56 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleCheckForUpdates = async (): Promise<void> => {
     setIsCheckingUpdates(true);
+    pendingUpdateRef.current = null;
     try {
+      const { check } = await import('@tauri-apps/plugin-updater');
+      const update = await check();
+      if (update) {
+        pendingUpdateRef.current = update;
+        setUpdateInfo({
+          current_version: update.currentVersion,
+          latest_version: update.version,
+          update_available: true,
+          download_url: `https://github.com/oldtechnologies/voltzity/releases/tag/v${update.version}`,
+          message: `Update v${update.version} is available (current v${update.currentVersion}). Ready for 1-click install.`,
+        });
+        return;
+      }
       const { voltzService } = await import('../services/tauri/voltzService');
-      setUpdateInfo(await voltzService.checkForUpdates());
+      const fallback = await voltzService.checkForUpdates();
+      setUpdateInfo(fallback);
     } catch (err) {
-      setUpdateInfo({
-        current_version: '0.0.1',
-        latest_version: '0.0.1',
-        update_available: false,
-        download_url: null,
-        message: `Update check failed: ${String(err)}`,
-      });
+      try {
+        const { voltzService } = await import('../services/tauri/voltzService');
+        setUpdateInfo(await voltzService.checkForUpdates());
+      } catch {
+        setUpdateInfo({
+          current_version: '0.0.1',
+          latest_version: '0.0.1',
+          update_available: false,
+          download_url: null,
+          message: `Update check failed: ${String(err)}`,
+        });
+      }
     } finally {
       setIsCheckingUpdates(false);
     }
   };
 
   const handleUpdateAndRestart = async (): Promise<void> => {
+    if (pendingUpdateRef.current) {
+      try {
+        await pendingUpdateRef.current.downloadAndInstall();
+        const { voltzService } = await import('../services/tauri/voltzService');
+        await voltzService.restartApplication();
+        return;
+      } catch (err) {
+        Logger.error('SettingsView', `1-click update failed: ${String(err)}`);
+        setUpdateInfo((prev) =>
+          prev ? { ...prev, message: `Auto-update failed: ${String(err)}` } : prev
+        );
+      }
+    }
     if (updateInfo?.download_url && typeof window !== 'undefined') {
       window.open(updateInfo.download_url, '_blank');
     }

@@ -39,8 +39,17 @@
       "iconAsTemplate": true
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhERENENjYzM0ZCMzZBOEUKUldTT2FyTS9ZOWJjamVHdkxMZkMwQzBwRkxtOFErYnFRakYrRGQrMGxwb3ovazJkMXcva2l6UUgK",
+      "endpoints": [
+        "https://github.com/oldtechnologies/voltzity/releases/latest/download/latest.json"
+      ]
+    }
+  },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": "all",
     "icon": [
       "icons/32x32.png",

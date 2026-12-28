@@ -12,6 +12,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 voltzity-core = { path = "../../../crates/voltzity-core" }
 tauri = { version = "2.2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
 reqwest = { version = "0.12", features = ["json"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
