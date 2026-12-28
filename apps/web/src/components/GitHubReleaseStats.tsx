@@ -14,7 +14,7 @@ export const GitHubReleaseStats: React.FC = () => {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetch('https://api.github.com/repos/voltzity/voltzity/releases/latest', {
+    fetch('https://api.github.com/repos/oldtechnologies/voltzity/releases/latest', {
       signal: controller.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -59,7 +59,7 @@ export const GitHubReleaseStats: React.FC = () => {
           </div>
 
           <a
-            href="https://github.com/voltzity/voltzity/releases"
+            href="https://github.com/oldtechnologies/voltzity/releases"
             target="_blank"
             rel="noopener noreferrer"
             className="text-xs font-semibold text-emerald-600 dark:text-volt-400 hover:underline flex items-center gap-1.5 shrink-0"
