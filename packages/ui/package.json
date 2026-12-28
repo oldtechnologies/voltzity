@@ -1,6 +1,6 @@
 {
   "name": "@voltzity/ui",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "Voltzity Liquid Glass Design System and Shared React Components",
   "main": "./dist/index.cjs",

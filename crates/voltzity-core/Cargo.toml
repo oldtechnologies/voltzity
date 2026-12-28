@@ -1,6 +1,6 @@
 [package]
 name = "voltzity-core"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 authors = ["Voltzity Team <team@voltzity.com>"]
 description = "Core engine for system telemetry, memory hibernation, storage cleaning, auto-pilot, and sync."

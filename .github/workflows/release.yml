@@ -174,3 +174,24 @@ jobs:
             apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk \
             apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab \
             --clobber
+
+      - name: Check Google Play service account secret
+        id: play_check
+        env:
+          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$PLAY_JSON" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Auto-upload AAB to Google Play Store (Internal testing)
+        if: steps.play_check.outputs.enabled == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.oldtechnologies.voltzity
+          releaseFiles: apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
+          track: internal
+          status: completed

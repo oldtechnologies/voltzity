@@ -71,9 +71,9 @@ export function detectOs(
         os: 'macOS',
         arch: 'arm64',
         label: 'Download for macOS (Apple Silicon)',
-        fileName: 'Voltzity_0.0.1_aarch64.dmg',
+        fileName: 'Voltzity_0.0.2_aarch64.dmg',
         downloadUrl:
-          'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.1_aarch64.dmg',
+          'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.2_aarch64.dmg',
       };
     }
 
@@ -81,9 +81,9 @@ export function detectOs(
       os: 'macOS',
       arch: 'x64',
       label: 'Download for macOS (Intel)',
-      fileName: 'Voltzity_0.0.1_x64.dmg',
+      fileName: 'Voltzity_0.0.2_x64.dmg',
       downloadUrl:
-        'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.1_x64.dmg',
+        'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.2_x64.dmg',
     };
   }
 
@@ -94,9 +94,9 @@ export function detectOs(
       os: 'Windows',
       arch: isArm ? 'arm64' : 'x64',
       label: 'Download for Windows',
-      fileName: 'Voltzity_0.0.1_x64-setup.exe',
+      fileName: 'Voltzity_0.0.2_x64-setup.exe',
       downloadUrl:
-        'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.1_x64-setup.exe',
+        'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.2_x64-setup.exe',
     };
   }
 
@@ -106,9 +106,9 @@ export function detectOs(
       os: 'Linux',
       arch: 'x64',
       label: 'Download for Linux (.AppImage)',
-      fileName: 'Voltzity_0.0.1_amd64.AppImage',
+      fileName: 'Voltzity_0.0.2_amd64.AppImage',
       downloadUrl:
-        'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.1_amd64.AppImage',
+        'https://github.com/oldtechnologies/voltzity/releases/latest/download/Voltzity_0.0.2_amd64.AppImage',
     };
   }
 
@@ -117,7 +117,7 @@ export function detectOs(
     os: 'Unknown',
     arch: 'x64',
     label: 'Download Voltzity',
-    fileName: 'Voltzity_0.0.1_aarch64.dmg',
+    fileName: 'Voltzity_0.0.2_aarch64.dmg',
     downloadUrl: 'https://github.com/oldtechnologies/voltzity/releases/latest',
   };
 }
