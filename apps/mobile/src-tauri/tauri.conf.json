@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-cli/schema.json",
-  "productName": "Voltzity Mobile",
+  "productName": "Voltzity",
   "version": "0.0.1",
   "identifier": "com.oldtechnologies.voltzity",
   "build": {
@@ -16,7 +16,7 @@
     },
     "windows": [
       {
-        "title": "Voltzity Mobile",
+        "title": "Voltzity",
         "width": 390,
         "height": 844,
         "resizable": true,
