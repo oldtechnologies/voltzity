@@ -156,7 +156,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           current_version: update.currentVersion,
           latest_version: update.version,
           update_available: true,
-          download_url: `https://github.com/oldtechnologies/voltzity/releases/tag/v${update.version}`,
+          download_url: `https://github.com/oldtecky/voltzity/releases/tag/v${update.version}`,
           message: `Update v${update.version} is available (current v${update.currentVersion}). Ready for 1-click install.`,
         });
         return;
