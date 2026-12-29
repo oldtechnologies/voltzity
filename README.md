@@ -4,7 +4,7 @@
 
 - **Website:** [voltzity.com](https://voltzity.com)
 - **Docs:** [voltzity.com/docs](https://voltzity.com/docs)
-- **Downloads:** [GitHub Releases](https://github.com/oldtechnologies/voltzity/releases)
+- **Downloads:** [GitHub Releases](https://github.com/oldtecky/voltzity/releases)
 - **Support:** [voltzity.com/support](https://voltzity.com/support) · `support@voltzity.com`
 
 ---

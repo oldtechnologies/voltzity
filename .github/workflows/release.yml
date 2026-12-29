@@ -7,13 +7,16 @@ on:
     branches:
       - beta
       - master
+  pull_request:
+    types: [closed]
+    branches: [master]
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/master'
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/master')
     permissions:
       contents: write
     strategy:
@@ -102,6 +105,7 @@ jobs:
 
   android:
     name: Android APK & AAB
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/beta' || startsWith(github.ref, 'refs/tags/v'))
     permissions:
       contents: write
     runs-on: ubuntu-22.04
@@ -143,15 +147,12 @@ jobs:
         with:
           workspaces: './apps/mobile/src-tauri -> target'
 
-      - name: Auto-increment Android versionCode & resolve Play track
+      - name: Resolve Android versionCode & Play track
         id: meta
         run: |
           VER=$(node -p "require('./package.json').version")
           CODE=$((100 + GITHUB_RUN_NUMBER))
-          cat <<EOF > apps/mobile/src-tauri/gen/android/app/tauri.properties
-          tauri.android.versionName=${VER}
-          tauri.android.versionCode=${CODE}
-          EOF
+          echo "Resolved version=${VER}, versionCode=${CODE}"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "version_code=${CODE}" >> "$GITHUB_OUTPUT"
           if [[ "${GITHUB_REF}" == "refs/heads/master" ]]; then
@@ -187,12 +188,38 @@ jobs:
 
       - name: Build UI & Android APK/AAB
         env:
+          ANDROID_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+          CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
           VITE_GOOGLE_MOBILE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_MOBILE_CLIENT_ID }}
           VITE_FACEBOOK_APP_ID: ${{ secrets.VITE_FACEBOOK_APP_ID }}
           VITE_API_BASE_URL: https://voltzity.com
         run: |
           pnpm --filter @voltzity/ui build
           pnpm --filter @voltzity/mobile exec tauri android build --apk --aab
+
+      - name: Verify 16 KB ELF page alignment in AAB
+        run: |
+          python3 - <<'PY'
+          import struct, sys, zipfile, glob
+          aab = glob.glob("apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab")[0]
+          bad = []
+          with zipfile.ZipFile(aab) as z:
+              for name in sorted(n for n in z.namelist() if n.endswith(".so") and ("arm64-v8a" in n or "x86_64" in n)):
+                  data = z.read(name)
+                  e_phoff, = struct.unpack_from("<Q", data, 32)
+                  e_phentsize, e_phnum = struct.unpack_from("<HH", data, 54)
+                  aligns = []
+                  for i in range(e_phnum):
+                      off = e_phoff + i * e_phentsize
+                      if struct.unpack_from("<I", data, off)[0] == 1:
+                          aligns.append(struct.unpack_from("<Q", data, off + 48)[0])
+                  print(name, [hex(a) for a in aligns])
+                  if not aligns or any(a < 0x4000 for a in aligns):
+                      bad.append(name)
+          if bad:
+              sys.exit(f"ERROR: .so not 16 KB aligned: {bad}")
+          PY
 
       - name: Upload Android artifacts as workflow artifact
         uses: actions/upload-artifact@v4
@@ -229,6 +256,57 @@ jobs:
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.oldtechnologies.voltzity
+          releaseName: "${{ steps.meta.outputs.version }} (${{ steps.meta.outputs.version_code }})"
           releaseFiles: apps/mobile/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
-          tracks: ${{ steps.meta.outputs.track }}
+          tracks: internal
           status: completed
+
+      - name: Tag commit with exact Android versionCode
+        if: github.ref == 'refs/heads/beta'
+        run: |
+          CODE="${{ steps.meta.outputs.version_code }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f "vc-${CODE}" "${GITHUB_SHA}"
+          git push -f origin "vc-${CODE}"
+
+  promote_android:
+    name: Promote exact beta AAB to Play Production
+    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.head.ref == 'beta'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository with tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve exact versionCode for approved beta commit
+        id: resolve_vc
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --tags origin
+          TAG=$(git tag --points-at "$HEAD_SHA" --list 'vc-*' | sort -V | tail -n 1)
+          if [ -z "$TAG" ]; then
+            echo "No vc-* tag found on approved beta commit $HEAD_SHA; skipping promotion."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          VC="${TAG#vc-}"
+          VER=$(node -p "require('./package.json').version")
+          echo "Found exact versionCode=$VC (version=$VER) for commit $HEAD_SHA"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VC" >> "$GITHUB_OUTPUT"
+          echo "release_name=${VER} (${VC})" >> "$GITHUB_OUTPUT"
+
+      - name: Promote versionCode from internal to production
+        if: steps.resolve_vc.outputs.found == 'true'
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          PACKAGE_NAME: com.oldtechnologies.voltzity
+          VERSION_CODE: ${{ steps.resolve_vc.outputs.version_code }}
+          RELEASE_NAME: ${{ steps.resolve_vc.outputs.release_name }}
+          TARGET_TRACK: production
+        run: node .github/scripts/promote-play.mjs
